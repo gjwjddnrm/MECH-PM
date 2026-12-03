@@ -115,14 +115,23 @@ table.edit td.n{width:26px;text-align:center;color:var(--muted);font-size:11px}
 .scroll{overflow-x:auto}
 
 .preview{min-width:0;padding:16px 20px 40px;display:grid;gap:14px;align-content:start}
-.pv-head{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;max-width:1100px;width:100%;margin:0 auto}
+.pv-head{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;width:100%;margin:0 auto}
 .pv-head .l{font-size:13px;color:var(--muted)}
 .pv-head .l b{color:var(--ink)}
 .pv-head .tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .pv-head .tools input,.pv-head .tools select{width:auto;background:var(--panel)}
-.paper-wrap{overflow-x:auto;max-width:1100px;width:100%;margin:0 auto}
-.paper{background:var(--paper);color:var(--paper-ink);box-shadow:0 1px 3px rgba(0,0,0,.12),0 8px 24px rgba(0,0,0,.06);padding:44px 48px;min-width:760px;color-scheme:light}
-.paper.wide{min-width:1040px;padding:36px 32px}
+/* A4 틀 고정 (96dpi 기준 세로 210×297mm = 794×1123px, 가로는 반대). 좁으면 fitPapers()가 통째로 축소 */
+.paper-wrap{overflow:hidden;width:100%;display:flex;justify-content:center}
+.paper{background:var(--paper);color:var(--paper-ink);box-shadow:0 1px 3px rgba(0,0,0,.12),0 8px 24px rgba(0,0,0,.06);padding:44px 46px;width:794px;min-height:1123px;flex:none;box-sizing:border-box;color-scheme:light}
+.paper.wide{width:1123px;min-height:794px;padding:36px 32px}
+.paper-wrap:has(.paper.wide){page:land}
+table.form.mon{font-size:11px;table-layout:fixed;line-height:1.25}
+table.form.mon th,table.form.mon td{padding:2px 4px;text-align:center;word-break:keep-all}
+table.mon th.d,table.mon td.d{width:34px} table.mon th.w,table.mon td.w{width:38px} table.mon th.t,table.mon td.t{width:62px;font-weight:700}
+table.mon tr.we td{background:var(--paper-wknd)} table.mon tr.we td.w{color:#c0392b}
+table.mon tr.today td.d{background:var(--form-navy);color:#fff}
+.dnav{display:flex;gap:6px;align-items:center} .dnav select{flex:1;min-width:0}
+ul.recs li.on{border-color:var(--accent,#f05a28);box-shadow:inset 3px 0 0 var(--accent,#f05a28)}
 .doc-title{display:grid;grid-template-columns:auto 1fr;border:1.5px solid var(--paper-line);margin-bottom:18px}
 .doc-title .no{background:var(--form-navy);color:#fff;font-weight:700;font-size:17px;padding:12px 18px;display:grid;place-items:center;white-space:nowrap}
 .doc-title .nm{padding:12px 20px;font-size:19px;font-weight:700;display:flex;align-items:center;justify-content:space-between;gap:12px}
@@ -272,12 +281,12 @@ form.dlg h3{margin:0;font-size:17px}
   .sb,.top,.work,.pv-head,.gate,.home,.dropall{display:none!important}
   .app,.body{display:block}
   .preview{padding:0}
-  .paper-wrap{overflow:visible;max-width:none;break-after:page}
+  .paper-wrap{overflow:visible;max-width:none;break-after:page;display:block}
   .paper-wrap:last-child{break-after:auto}
-  .paper,.paper.wide{box-shadow:none;min-width:0;padding:0}
+  .paper,.paper.wide{box-shadow:none;min-width:0;width:auto;min-height:0;padding:0;zoom:1!important}
 }
 </style>
-<style id="pageSize">@page{size:A4 portrait;margin:12mm}</style>
+<style id="pageSize">@page{size:A4 portrait;margin:12mm}@page land{size:A4 landscape;margin:12mm}</style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -385,6 +394,6 @@ form.dlg h3{margin:0;font-size:17px}
 <script src="lib/pdf.min.js?v=5b5799e6f8" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous"></script>
 <script src="lib/pdf.worker.min.js?v=feabdf3097" integrity="sha384-SnzOobpRMLXZ52iJvZm/C0fYw0OQemTXzTjIsdsfMcrCtCEe9qgzxTd3RSklO5x2" crossorigin="anonymous"></script>
 <script src="sec.js?v=b6a3f0a6d7" integrity="sha384-DSIjIhuIJRcJ/Z3m7wuETiQS0V/nF97mTmvpzgZ6DqaW/VNq+ODbtA5Fslb6cck0" crossorigin="anonymous"></script>
-<script src="app.js?v=eca5e469d5" integrity="sha384-p0LSc55RnZswayEhouJQk/EnKiSAonGPIjRyrmiQXoAODyute0c+MNsTeaCw+DdW" crossorigin="anonymous"></script>
+<script src="app.js?v=f624b2d76a" integrity="sha384-agkShfrjZiFIUnjghzi36wXF0sVNAO9ZgLKk6vEmv1FjLH38cUqtuXIMkzBeOO5g" crossorigin="anonymous"></script>
 </body>
 </html>
