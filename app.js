@@ -631,60 +631,7 @@ function taskState(t){const p=t.plan>0?Math.min(1,(t.done||0)/t.plan):0,pp=planP
 function overall(){let w=0,a=0,pl=0;for(const t of S.tasks){const [, ,p,pp]=taskState(t);const x=Number(t.w??1)||0;w+=x;a+=x*p;pl+=x*(pp??p);}return{act:w?a/w:0,pln:w?pl/w:0};}
 const sortedTasks=()=>[...S.tasks].sort((a,b)=>(a.start||'9').localeCompare(b.start||'9')||(a.name||'').localeCompare(b.name||''));
 function workersOn(k){if(S.reports[k])return{v:reportCount(S.reports[k]),src:'작업일보'};const d=S.daily[k];if(d&&d.workers!==''&&d.workers!=null)return{v:Number(d.workers)||0,src:'직접 입력'};return null;}
-MODULES.push({
-  id:'progress',group:'공정',label:'공정 진척 현황',icon:'i-chart',
-  title:'공정 진척 현황',sub:'세부 작업 수량 · 계획 대비 실적 공정률 · 일일 투입',
-  actions(){return[h('button',{onclick:()=>printDoc()},icon('i-print'),'인쇄 · PDF'),h('button',{class:'primary',onclick:()=>{S.editingTask=null;openTab('edit');}},icon('i-plus'),'작업 추가')];},
-  tabs:[
-    {id:'list',label:'작업 목록',render(p){const {act,pln}=overall();const gap=(act-pln)*100;const list=h('ul',{class:'recs'});
-      for(const t of sortedTasks()){const [lab,cls,pr]=taskState(t);
-        list.append(h('li',{style:'grid-template-columns:1fr auto'},h('div',{class:'m',onclick:()=>{S.editingTask=t;openTab('edit');}},h('b',{text:t.name||'(이름 없음)'}),h('span',{text:`${t.zone||''} · ${fmt(t.done)}/${fmt(t.plan)} ${t.unit||''} · ${(pr*100).toFixed(0)}%`})),h('span',{class:'chip '+cls,text:lab})));}
-      p.append(h('div',{class:'card'},h('h3',null,h('span',null,`세부 작업 ( ${S.tasks.length} 건 )`),h('span',{class:'chip '+(gap>=-1?'c-ok':gap>=-5?'c-warn':'c-bad'),text:`실적 ${(act*100).toFixed(1)}% / 계획 ${(pln*100).toFixed(1)}%`})),
-        S.tasks.length?list:h('div',{class:'empty',text:'아직 작업이 없습니다. [작업 추가]로 세부 작업(수량·기간)을 등록하세요.'}),
-        h('div',{class:'hint',text:'작업을 누르면 실적 수량을 고칠 수 있어요. 공정률은 가중치를 반영해 계산합니다.'})));}},
-    {id:'edit',label:'작업 입력',render(p){const t=S.editingTask;const v=k=>t?.[k]??'';
-      const f=h('form',{class:'card',onsubmit:async e=>{e.preventDefault();const g=id=>f.querySelector('#'+id).value;
-        const data={id:t?.id||uid(),name:g('kName').trim(),zone:g('kZone').trim(),plan:Number(g('kPlan'))||0,unit:g('kUnit').trim(),done:Number(g('kDone'))||0,w:Number(g('kW'))||0,start:g('kStart'),end:g('kEnd'),updated:TODAY};
-        const before=S.tasks;S.tasks=t?S.tasks.map(x=>x.id===t.id?data:x):[...S.tasks,data];
-        if(await save(saveTasks,'작업을 저장했습니다.')){S.editingTask=null;openTab('list');}else S.tasks=before;}},
-        h('h3',null,t?'작업 수정':'새 작업'),
-        h('div',{class:'fr'},h('label',{class:'f'},'작업명',h('input',{id:'kName',required:true,value:v('name'),placeholder:'예: 세대 급수급탕 배관'})),h('label',{class:'f'},'위치 (동·층·구간)',h('input',{id:'kZone',value:v('zone'),placeholder:'예: 101동 5~10F'}))),
-        h('div',{class:'fr'},h('label',{class:'f'},'계획 수량',h('input',{id:'kPlan',type:'number',min:'0',step:'any',required:true,value:v('plan')})),h('label',{class:'f'},'단위',h('input',{id:'kUnit',value:v('unit'),placeholder:'m, ㎡, 대, 세대, 개소'}))),
-        h('div',{class:'fr'},h('label',{class:'f'},'실적 수량 (누계)',h('input',{id:'kDone',type:'number',min:'0',step:'any',value:t?v('done'):0})),h('label',{class:'f'},'가중치',h('input',{id:'kW',type:'number',min:'0',step:'any',value:t?v('w'):1}))),
-        h('div',{class:'fr'},h('label',{class:'f'},'시작일',h('input',{id:'kStart',type:'date',value:v('start')})),h('label',{class:'f'},'종료일',h('input',{id:'kEnd',type:'date',value:v('end')}))),
-        h('div',{class:'fa'},t?h('button',{type:'button',class:'danger',id:'kDel',style:'margin-right:auto'},'삭제'):null,h('button',{type:'button',class:'ghost',onclick:()=>{S.editingTask=null;openTab('list');}},'취소'),h('button',{class:'primary',type:'submit'},'저장')));
-      p.append(f);const del=f.querySelector('#kDel');if(del)armed(del,'삭제','한 번 더 눌러 삭제',async()=>{const before=S.tasks;S.tasks=S.tasks.filter(x=>x.id!==t.id);if(await save(saveTasks,'작업을 삭제했습니다.')){S.editingTask=null;openTab('list');}else S.tasks=before;});}},
-    {id:'daily',label:'일일 기록',render(p){const k=S.dailyDate||TODAY;const d=S.daily[k]||{};const fromRep=!!S.reports[k];
-      const f=h('form',{class:'card',onsubmit:async e=>{e.preventDefault();const g=id=>f.querySelector('#'+id).value;
-        S.daily[k]={date:k,workers:fromRep?(d.workers??''):(g('yW')===''?'':Number(g('yW'))),equip:g('yE').trim(),note:g('yN').trim()};
-        await save(()=>saveDailyMonth(k.slice(0,7)),`${k} 일일 기록을 저장했습니다.`);refresh();}},
-        h('h3',null,'일일 투입 기록'),
-        h('div',{class:'fr'},h('label',{class:'f'},'날짜',h('input',{type:'date',value:k,id:'yD',onchange:e=>{S.dailyDate=e.target.value||TODAY;refresh();}})),
-          h('label',{class:'f'},fromRep?'투입 인원 (작업일보 기준)':'투입 인원 (명)',h('input',{id:'yW',type:'number',min:'0',value:fromRep?reportCount(S.reports[k]):(d.workers??''),disabled:fromRep}))),
-        h('label',{class:'f'},'장비',h('input',{id:'yE',value:d.equip||'',placeholder:'예: 고소작업대 2대, 지게차'})),
-        h('label',{class:'f'},'금일 작업 내용',h('textarea',{id:'yN',value:d.note||'',placeholder:'예: 101동 기계실 냉온수 배관 용접'})),
-        h('div',{class:'fa'},h('button',{class:'primary',type:'submit'},'저장')));p.append(f);}}],
-  preview(box){const {act,pln}=overall();const c=S.cfg;
-    box.append(h('div',{class:'pv-head'},h('div',{class:'l'},h('b',null,'미리보기'),` · ${TODAY} 기준 · A4`)));
-    const p=h('div',{class:'paper'});
-    p.append(docTitle('기계-3','공정 진척 현황',`${TODAY} 기준`),siteTable('경과일',c.start&&c.end?`${Math.max(0,Math.min(days(c.start,c.end)+1,days(c.start,TODAY)+1))} / ${days(c.start,c.end)+1} 일`:''));
-    const gap=(act-pln)*100;
-    p.append(h('table',{class:'form'},h('tbody',null,h('tr',null,h('th',{text:'계획 공정률'}),h('td',{class:'r num',text:(pln*100).toFixed(1)+'%'}),h('th',{text:'실적 공정률'}),h('td',{class:'r num',text:(act*100).toFixed(1)+'%'}),
-      h('th',{text:'대비'}),h('td',{class:'c num',style:`color:${gap>=-1?'#1f8a5b':gap>=-5?'#b87300':'#c8372d'};font-weight:700`,text:S.tasks.length?`${gap>=0?'+':''}${gap.toFixed(1)}%p`:'-'}),
-      h('th',{text:'준공까지'}),h('td',{class:'c num',text:c.end?(()=>{const r=days(TODAY,c.end);return r>0?'D-'+r:r===0?'D-Day':'D+'+(-r)})():'-'})))));
-    if(S.tasks.length){const t=h('table',{class:'form'},h('thead',null,h('tr',null,...['No','작업명','위치','계획','실적','단위','진척률','기간','상태'].map(x=>h('th',{text:x})))));const tb=h('tbody');
-      sortedTasks().forEach((x,i)=>{const [lab,,pr,pp]=taskState(x);const bar=h('div',{class:'pbar'},h('i',{style:`width:${(pr*100).toFixed(1)}%`}),pp!=null?h('b',{style:`left:calc(${(pp*100).toFixed(1)}% - 1px)`}):null);
-        tb.append(h('tr',null,h('td',{class:'c num',text:i+1}),h('td',{text:x.name}),h('td',{text:x.zone||''}),h('td',{class:'r num',text:fmt(x.plan)}),h('td',{class:'r num',text:fmt(x.done)}),h('td',{class:'c',text:x.unit||''}),
-          h('td',null,h('div',{style:'display:grid;grid-template-columns:1fr 38px;gap:6px;align-items:center'},bar,h('span',{class:'num',style:'text-align:right',text:(pr*100).toFixed(0)+'%'}))),
-          h('td',{class:'c num',style:'white-space:nowrap',text:(x.start||x.end)?`${md(x.start)}~${md(x.end)}`:''}),h('td',{class:'c',text:lab})));});
-      t.append(tb);p.append(t,h('div',{class:'legend'},h('span',null,h('i',{style:'display:inline-block;width:18px;height:8px;background:#0b1f86'}),'실적'),h('span',null,h('i',{style:'display:inline-block;width:2px;height:12px;background:#f2592a'}),'오늘 기준 계획 위치')));}
-    else p.append(h('div',{class:'p-empty',text:'등록된 작업이 없습니다.'}));
-    const ks=[];for(let i=6;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);ks.push(iso(d));}
-    p.append(h('div',{style:'height:14px'}),h('table',{class:'form'},h('thead',null,h('tr',null,h('th',{text:'일자',style:'width:90px'}),h('th',{text:'인원',style:'width:70px'}),h('th',{text:'장비',style:'width:200px'}),h('th',{text:'작업 내용'}))),
-      h('tbody',null,...ks.map(k=>{const w=workersOn(k),d=S.daily[k]||{};return h('tr',null,h('td',{class:'c num',text:`${md(k)} (${DOW[parse(k).getDay()]})`}),h('td',{class:'r num',text:w?w.v+'명':''}),h('td',{text:d.equip||''}),h('td',{text:d.note||''}));}))),
-      h('div',{class:'p-note',text:'작업일보가 저장된 날은 인원이 작업일보 기준으로 들어갑니다.'}));
-    box.append(h('div',{class:'paper-wrap'},p));}
-});
+/* 공정 진척 현황 메뉴는 사용하지 않음 (예전에 저장한 작업 데이터는 파일에 그대로 남아 있음) */
 
 /* ---------- 3. 이슈 · 특이사항 ---------- */
 const LV={bad:['긴급','c-bad'],warn:['주의','c-warn'],info:['공유','c-info']};
@@ -695,25 +642,38 @@ MODULES.push({
   badge:()=>S.issues.filter(i=>!i.resolved&&i.level==='bad').length||null,
   actions(){return[h('button',{onclick:()=>printDoc()},icon('i-print'),'인쇄 · PDF'),h('button',{class:'primary',onclick:()=>openTab('new')},icon('i-plus'),'이슈 등록')];},
   tabs:[
-    {id:'list',label:'목록',render(p){const list=h('ul',{class:'recs'});
-      for(const it of [...S.issues].sort((a,b)=>(a.resolved-b.resolved)||(b.date||'').localeCompare(a.date||''))){const [l,c]=LV[it.level]||LV.info;
-        const acts=h('div',{style:'display:flex;gap:2px'},h('button',{class:'ghost',onclick:()=>updIssues(xs=>xs.map(x=>x.id===it.id?{...x,resolved:!x.resolved,resolvedAt:x.resolved?'':TODAY}:x))},it.resolved?'되돌리기':'해결'));
-        if(it.resolved){const b=h('button',{class:'ghost'},'삭제');armed(b,'삭제','삭제?',()=>updIssues(xs=>xs.filter(x=>x.id!==it.id)));acts.append(b);}
-        list.append(h('li',null,h('span',{class:'chip '+(it.resolved?'c-mute':c),text:it.resolved?'해결':l}),h('div',{class:'m',style:'cursor:default'},h('b',{style:it.resolved?'text-decoration:line-through;font-weight:500':'font-weight:500',text:it.text}),h('span',{class:'num',text:(it.date||'')+(it.resolved&&it.resolvedAt?` → ${it.resolvedAt} 해결`:'')})),acts));}
-      p.append(h('div',{class:'card'},h('h3',null,`이슈 ( 미결 ${S.issues.filter(i=>!i.resolved).length} 건 )`),S.issues.length?list:h('div',{class:'empty',text:'등록된 이슈가 없습니다.'})));}},
-    {id:'new',label:'등록',render(p){const f=h('form',{class:'card',onsubmit:async e=>{e.preventDefault();const g=id=>f.querySelector('#'+id).value;const text=g('iT').trim();if(!text)return;
-        await updIssues(xs=>[...xs,{id:uid(),text,level:g('iL'),date:g('iD')||TODAY,resolved:false,resolvedAt:''}],'이슈를 등록했습니다.');openTab('list');}},
-        h('h3',null,'이슈 · 특이사항 등록'),h('label',{class:'f'},'내용',h('textarea',{id:'iT',required:true,placeholder:'예: 냉동기 반입 지연 (12/10 → 12/17)'})),
+    {id:'list',label:'목록',render(p){const cos=issueCos();if(S.issCo&&!cos.includes(S.issCo))S.issCo='';
+      const sel=h('select',{'aria-label':'협력업체 고르기',style:'width:auto',onchange:e=>{S.issCo=e.target.value;refresh();}},h('option',{value:'',text:'전체 업체'}),...cos.map(c=>h('option',{value:c,selected:c===S.issCo,text:`${issLabel(c)} (미결 ${S.issues.filter(i=>issCo(i)===c&&!i.resolved).length})`})));
+      p.append(h('div',{class:'card'},h('h3',null,`이슈 ( 미결 ${S.issues.filter(i=>!i.resolved).length} 건 )`,sel)));
+      const shown=S.issCo?[S.issCo]:cos;
+      for(const co of shown){const its=S.issues.filter(i=>issCo(i)===co).sort((a,b)=>(a.resolved-b.resolved)||(b.date||'').localeCompare(a.date||''));if(!its.length)continue;const list=h('ul',{class:'recs'});
+        for(const it of its){const [l,c]=LV[it.level]||LV.info;
+          const acts=h('div',{style:'display:flex;gap:2px'},h('button',{class:'ghost',onclick:()=>updIssues(xs=>xs.map(x=>x.id===it.id?{...x,resolved:!x.resolved,resolvedAt:x.resolved?'':TODAY}:x))},it.resolved?'되돌리기':'해결'));
+          if(it.resolved){const b=h('button',{class:'ghost'},'삭제');armed(b,'삭제','삭제?',()=>updIssues(xs=>xs.filter(x=>x.id!==it.id)));acts.append(b);}
+          list.append(h('li',null,h('span',{class:'chip '+(it.resolved?'c-mute':c),text:it.resolved?'해결':l}),h('div',{class:'m',style:'cursor:default'},h('b',{style:it.resolved?'text-decoration:line-through;font-weight:500':'font-weight:500',text:it.text}),h('span',{class:'num',text:(it.date||'')+(it.resolved&&it.resolvedAt?` → ${it.resolvedAt} 해결`:'')})),acts));}
+        p.append(h('div',{class:'card'},h('h3',null,h('span',null,issLabel(co)),h('span',{class:'chip c-mute',text:`미결 ${its.filter(i=>!i.resolved).length} · 전체 ${its.length}`})),list));}
+      if(!S.issues.length)p.append(h('div',{class:'card'},h('div',{class:'empty',text:'등록된 이슈가 없습니다. [이슈 등록]으로 협력업체별 이슈를 적어 주세요.'})));}},
+    {id:'new',label:'등록',render(p){const dl=h('datalist',{id:'issCoList'},...companyNames().map(c=>h('option',{value:c,text:keyLabel(c)})));
+      const f=h('form',{class:'card',onsubmit:async e=>{e.preventDefault();const g=id=>f.querySelector('#'+id).value;const text=g('iT').trim();if(!text)return;const company=g('iC').trim().slice(0,60);
+        S.issCoLast=company;await updIssues(xs=>[...xs,{id:uid(),company,text,level:g('iL'),date:g('iD')||TODAY,resolved:false,resolvedAt:''}],'이슈를 등록했습니다.');openTab('list');}},
+        h('h3',null,'이슈 · 특이사항 등록'),
+        h('label',{class:'f'},'협력업체',h('input',{id:'iC',list:'issCoList',value:(S.issCo&&S.issCo!=='공통'?S.issCo:'')||S.issCoLast||'',placeholder:'예: 케이텔 (비우면 공통)',autocomplete:'off'})),dl,
+        h('label',{class:'f'},'내용',h('textarea',{id:'iT',required:true,placeholder:'예: 냉동기 반입 지연 (12/10 → 12/17)'})),
         h('div',{class:'fr'},h('label',{class:'f'},'구분',h('select',{id:'iL'},h('option',{value:'bad',text:'긴급'}),h('option',{value:'warn',text:'주의',selected:true}),h('option',{value:'info',text:'공유'}))),h('label',{class:'f'},'날짜',h('input',{id:'iD',type:'date',value:TODAY}))),
         h('div',{class:'fa'},h('button',{class:'primary',type:'submit'},'등록')));p.append(f);}}],
-  preview(box){box.append(h('div',{class:'pv-head'},h('div',{class:'l'},h('b',null,'미리보기'),' · A4')));
-    const p=h('div',{class:'paper'});p.append(docTitle('기계-4','이슈 · 특이사항 관리대장',`${TODAY} 기준`),siteTable('미결',`${S.issues.filter(i=>!i.resolved).length} 건`));
-    const sorted=[...S.issues].sort((a,b)=>(a.date||'').localeCompare(b.date||''));
-    if(sorted.length)p.append(h('table',{class:'form'},h('thead',null,h('tr',null,...[['No',40],['발생일',90],['구분',56],['내용',null],['처리',60],['해결일',90]].map(([t,w])=>h('th',{text:t,style:w?`width:${w}px`:null})))),
-      h('tbody',null,...sorted.map((it,i)=>h('tr',null,h('td',{class:'c num',text:i+1}),h('td',{class:'c num',text:it.date||''}),h('td',{class:'c',text:(LV[it.level]||LV.info)[0]}),h('td',{text:it.text}),h('td',{class:'c',text:it.resolved?'완료':'미결'}),h('td',{class:'c num',text:it.resolvedAt||''}))))));
+  preview(box){box.append(h('div',{class:'pv-head'},h('div',{class:'l'},h('b',null,'미리보기'),` · A4${S.issCo?' · '+issLabel(S.issCo):' · 전체 업체'}`)));
+    const src=S.issues.filter(i=>!S.issCo||issCo(i)===S.issCo),cos=issueCos();
+    const p=h('div',{class:'paper'});p.append(docTitle('기계-4','이슈 · 특이사항 관리대장',`${TODAY} 기준`),siteTable('미결',`${src.filter(i=>!i.resolved).length} 건`));
+    const sorted=[...src].sort((a,b)=>cos.indexOf(issCo(a))-cos.indexOf(issCo(b))||(a.date||'').localeCompare(b.date||''));
+    if(sorted.length)p.append(h('table',{class:'form'},h('thead',null,h('tr',null,...[['No',36],['협력업체',90],['발생일',92],['구분',48],['내용',null],['처리',48],['해결일',92]].map(([t,w])=>h('th',{text:t,style:w?`width:${w}px`:null})))),
+      h('tbody',null,...sorted.map((it,i)=>h('tr',null,h('td',{class:'c num',text:i+1}),h('td',{class:'c',text:issLabel(issCo(it))}),h('td',{class:'c num',style:'white-space:nowrap',text:it.date||''}),h('td',{class:'c',text:(LV[it.level]||LV.info)[0]}),h('td',{text:it.text}),h('td',{class:'c',text:it.resolved?'완료':'미결'}),h('td',{class:'c num',style:'white-space:nowrap',text:it.resolvedAt||''}))))));
     else p.append(h('div',{class:'p-empty',text:'등록된 이슈가 없습니다.'}));
     box.append(h('div',{class:'paper-wrap'},p));}
 });
+/* 이슈의 협력업체 — 비어 있으면 '공통' */
+const issCo=i=>(i.company||'').trim()||'공통';
+const issLabel=c=>c==='공통'?'공통':keyLabel(c);
+function issueCos(){const s=new Set(S.issues.map(issCo));const known=companyNames().filter(c=>s.has(c)&&c!=='공통');return [...known,...[...s].filter(c=>c!=='공통'&&!known.includes(c)).sort((a,b)=>a.localeCompare(b,'ko')),...(s.has('공통')?['공통']:[])];}
 
 /* 앞으로 넣을 메뉴 자리 */
 /* ---------- 0. 홈 (현장 한눈에 보기 + 바로가기) ---------- */
@@ -814,7 +774,7 @@ MODULES.push({
         h('div',{class:'circles'},
           h('a',{class:'circ g',href:'#manpower'},h('small',null,'오늘 출력'),h('b',{text:st.today?fmt(st.today.v):'-'}),h('em',null,'명')),
           h('a',{class:'circ y',href:'#issues'},h('small',null,'미해결 이슈'),h('b',{text:st.open.length}),h('em',null,'건')),
-          h('a',{class:'circ r',href:'#progress'},h('small',null,'지연 작업'),h('b',{text:st.late.length}),h('em',null,'건'))),
+          h('a',{class:'circ r',href:'#issues'},h('small',null,'긴급 이슈'),h('b',{text:st.open.filter(i=>i.level==='bad').length}),h('em',null,'건'))),
         h('div',{class:'hc-date',id:'homeDate',text:`${now.getFullYear()}년 ${now.getMonth()+1}월 ${now.getDate()}일 (${DOW[now.getDay()]})`}),clock,),
       h('div',{class:'hcard'},miniCal()));
     // 가운데: 현황
@@ -828,12 +788,12 @@ MODULES.push({
     const procBars=h('div',{class:'pbars'},...Object.entries(byProc).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([p,c])=>h('div',{class:'pb'},h('span',{text:p}),h('div',{class:'bar'},h('i',{style:`width:${(c/maxP*100).toFixed(1)}%`})),h('b',{text:fmt(c)}))));
     const iss=h('ul',{class:'hlist'});
     for(const it of st.open.sort((a,b)=>(a.level==='bad'?0:1)-(b.level==='bad'?0:1)||(b.date||'').localeCompare(a.date||'')).slice(0,5)){const [l,c]=LV[it.level]||LV.info;
-      iss.append(h('li',null,h('a',{href:'#issues'},h('span',{class:'chip '+c,text:l}),h('span',{class:'tx',text:it.title||it.text||'(내용 없음)'}),h('span',{class:'dt',text:md(it.date)}))));}
+      iss.append(h('li',null,h('a',{href:'#issues'},h('span',{class:'chip '+c,text:l}),h('span',{class:'tx',text:`[${issLabel(issCo(it))}] `+(it.title||it.text||'(내용 없음)')}),h('span',{class:'dt',text:md(it.date)}))));}
     const more=(href)=>h('a',{class:'more',href},'더보기 +');
     const center=h('section',{class:'hcol hmid'},
       h('div',{class:'hbanner'},h('div',null,h('small',null,'오늘의 현장'),h('h2',{text:S.cfg.site||'현장명을 입력해 주세요'}),
           h('p',{text:st.last?`마지막 작업일보 ${st.last} · 이번 달 출력 ${fmt(monthTotal)}명`:'아직 저장된 작업일보가 없습니다. 작업일보 PDF를 올려 시작하세요.'})),
-        h('div',{class:'hb-kpi'},h('div',null,h('small',null,'실적 공정률'),h('b',{text:S.tasks.length?(act*100).toFixed(1)+'%':'-'})),h('div',null,h('small',null,'계획'),h('b',{text:S.tasks.length?(pln*100).toFixed(1)+'%':'-'})))),
+        ),
       alertCard(),monthlyChart(),
       h('div',{class:'h2c'},
         h('div',{class:'hcard'},h('div',{class:'hh'},h('h3',null,'최근 작업일보'),more('#manpower')),ks.length?recent:h('div',{class:'empty',text:'저장된 작업일보가 없습니다.'})),
@@ -906,7 +866,7 @@ function secMsg(t,bad){const m=$('secMsg');m.textContent=t||'';m.style.color=bad
 function clearPw(){['secOld','secNew','secNew2','secBkPw','secImpPw'].forEach(id=>{$(id).value='';});}
 $('btnSec').onclick=()=>{
   $('secIdle').value=String(Sec.idleMinutes());clearPw();secMsg('');
-  $('secWhere').textContent=Sec.mode()==='fs'?`저장 폴더 "${Sec.folderName()}" · 작업일보 ${Object.keys(S.reports).length}일치 · 작업 ${S.tasks.length}건 · 이슈 ${S.issues.length}건 (모두 암호화)`:'브라우저 내부에 암호화해서 저장 중입니다. 암호화 백업을 자주 만들어 주세요.';
+  $('secWhere').textContent=Sec.mode()==='fs'?`저장 폴더 "${Sec.folderName()}" · 작업일보 ${Object.keys(S.reports).length}일치 · 이슈 ${S.issues.length}건 (모두 암호화)`:'브라우저 내부에 암호화해서 저장 중입니다. 암호화 백업을 자주 만들어 주세요.';
   $('btnChangeDir').hidden=!Sec.hasFS;$('dSec').showModal();};
 $('secIdle').onchange=e=>{Sec.setIdle(e.target.value);secMsg(`${e.target.value}분 동안 조작이 없으면 자동으로 잠급니다.`);};
 $('btnLock').onclick=()=>Sec.lock();
