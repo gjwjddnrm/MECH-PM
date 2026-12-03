@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """index.html의 <script integrity="..."> 지문(SHA-384)을 다시 계산합니다.
-sec.js·app.js·lib/*.js 를 고친 뒤에는 꼭 실행하세요:  python build.py
+sec.js·app.js·meeting.js·lib/*.js·forms/ 를 고친 뒤에는 꼭 실행하세요:  python build.py
 지문이 맞지 않는 스크립트는 브라우저가 실행하지 않습니다(바꿔치기 방지)."""
 import base64, hashlib, pathlib, re, sys
 root = pathlib.Path(__file__).resolve().parent
@@ -15,7 +15,8 @@ def sri(m):
     return f'<script src="{src}?v={v}" integrity="sha384-{d}" crossorigin="anonymous"></script>'
 # app.js 가 필요할 때만 불러오는 도구(글자 판독 등)의 지문을 app.js 안에 넣음 → app.js 지문에도 함께 묶임
 LAZY = ['lib/ocr/tesseract.min.js', 'lib/ocr/worker.min.js', 'lib/ocr/tesseract-core-simd-lstm.wasm.js',
-        'lib/ocr/tesseract-core-lstm.wasm.js', 'lib/ocr/kor.traineddata.gz', 'lib/pdf-lib.min.js']
+        'lib/ocr/tesseract-core-lstm.wasm.js', 'lib/ocr/kor.traineddata.gz', 'lib/pdf-lib.min.js',
+        'lib/qrcode.js', 'forms/meeting-minutes.pdf']
 def b64sri(p): return 'sha384-' + base64.b64encode(hashlib.sha384((root / p).read_bytes()).digest()).decode()
 app = root / 'app.js'
 a = app.read_text(encoding='utf-8')
