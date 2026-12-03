@@ -687,7 +687,7 @@ MODULES.push({
   render(box){
     const st=homeStats(),dd=dday(),{act,pln}=overall();
     // 왼쪽: 현장 카드
-    const clock=h('div',{class:'hc-clock',id:'homeClock'});
+    const clock=h('div',{class:'hc-clock',id:'homeClock'});syncClock().then(tickClock);setTimeout(tickClock,0);
     const now=new Date();
     const left=h('aside',{class:'hcol hleft'},
       h('div',{class:'hcard prof'},
@@ -700,7 +700,8 @@ MODULES.push({
           h('a',{class:'circ g',href:'#manpower'},h('small',null,'오늘 출력'),h('b',{text:st.today?fmt(st.today.v):'-'}),h('em',null,'명')),
           h('a',{class:'circ y',href:'#issues'},h('small',null,'미해결 이슈'),h('b',{text:st.open.length}),h('em',null,'건')),
           h('a',{class:'circ r',href:'#progress'},h('small',null,'지연 작업'),h('b',{text:st.late.length}),h('em',null,'건'))),
-        h('div',{class:'hc-date',text:`${now.getFullYear()}년 ${now.getMonth()+1}월 ${now.getDate()}일 (${DOW[now.getDay()]})`}),clock),
+        h('div',{class:'hc-date',id:'homeDate',text:`${now.getFullYear()}년 ${now.getMonth()+1}월 ${now.getDate()}일 (${DOW[now.getDay()]})`}),clock,
+        h('div',{class:'hc-warn',id:'homeClockWarn',hidden:true})),
       h('div',{class:'hcard'},miniCal()));
     // 가운데: 현황
     const ks=Object.keys(S.reports).sort().reverse();
@@ -745,7 +746,17 @@ $('fLink').onsubmit=async e=>{e.preventDefault();const name=$('lName').value.tri
   const l={id:editingLink?.id||uid(),name,url,icon:$('lIcon').value,color:LINK_COLORS.includes($('lColor').value)?$('lColor').value:LINK_COLORS[0]};
   const list=links().map(x=>x.id===l.id?l:x);if(!editingLink)list.push(l);$('dLink').close();await saveLinks(list,'바로가기를 저장했습니다.');};
 $('lDel').onclick=async()=>{if(!editingLink)return;$('dLink').close();await saveLinks(links().filter(x=>x.id!==editingLink.id),'바로가기를 지웠습니다.');};
-setInterval(()=>{const c=$('homeClock');if(c){const d=new Date();c.textContent=`${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;}},1000);
+/* 홈 시계: 이 PC 시계가 틀려도 맞게 보이도록, 사이트 서버(같은 주소)의 표준 시각으로 보정하고 한국 시간으로 표시 */
+let clockOff=0,clockSync=0;
+async function syncClock(){if(Date.now()-clockSync<10*60e3)return;clockSync=Date.now();
+  try{const t0=performance.now(),r=await fetch(location.pathname,{method:'HEAD',cache:'no-store'}),t1=performance.now();const sd=Date.parse(r.headers.get('Date')||'');
+    if(!isNaN(sd))clockOff=sd+500+(t1-t0)/2-Date.now();}catch(e){}}   // Date 머리말은 초 단위(내림) → +0.5초
+const KST=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'numeric',day:'numeric',weekday:'short',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+function tickClock(){const c=$('homeClock');if(!c)return;const o={};for(const x of KST.formatToParts(new Date(Date.now()+clockOff)))o[x.type]=x.value;
+  c.textContent=`${o.hour}:${o.minute}:${o.second}`;const dt=$('homeDate');if(dt)dt.textContent=`${o.year}년 ${o.month}월 ${o.day}일 (${o.weekday})`;
+  const w=$('homeClockWarn');if(w){const a=Math.abs(clockOff)/1000;w.hidden=a<30;if(a>=30){const m=Math.floor(a/60),sec=Math.round(a%60);
+    w.textContent=`이 PC 시계가 ${m?m+'분 ':''}${sec}초 ${clockOff>0?'느립니다':'빠릅니다'} · 표준시로 보정해 표시 중`;w.title='Windows: 설정 → 시간 및 언어 → 날짜 및 시간 → [지금 동기화]를 누르면 PC 시계도 맞춰집니다.';}}}
+setInterval(tickClock,1000);
 
 const PLANNED=[{group:'서류',label:'자재 반입 관리'},{group:'서류',label:'검측 · 시험 기록'}];
 
