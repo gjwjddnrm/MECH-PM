@@ -57,7 +57,6 @@ function docTitle(no,name,right){return h('div',{class:'doc-title'},h('div',{cla
 function siteTable(extraLabel,extraVal){const c=S.cfg;return h('table',{class:'form'},h('tbody',null,
   h('tr',null,h('th',{text:'현장명',style:'width:110px'}),h('td',{text:c.site||'',colSpan:3}),h('th',{text:'공정',style:'width:90px'}),h('td',{text:c.trade||'기계설비',style:'width:140px'})),
   h('tr',null,h('th',{text:'업체 / 담당'}),h('td',{text:c.company||''}),h('th',{text:'공기',style:'width:70px'}),h('td',{class:'num',text:(c.start&&c.end)?`${c.start} ~ ${c.end}`:''}),h('th',{text:extraLabel}),h('td',{class:'num',text:extraVal}))));}
-function signBox(){return h('div',{class:'sign'},...['작성','검토','확인'].map(t=>h('div',null,h('span',{text:t}),h('i'))));}
 function printDoc(){$('pageSize').textContent='@page{size:A4 portrait;margin:12mm}@page land{size:A4 landscape;margin:12mm}';window.print();}
 /* A4 틀 고정: 용지 크기(세로 794px·가로 1123px)는 그대로 두고, 미리보기 칸이 좁으면 통째로 축소 */
 function fitPapers(){for(const p of document.querySelectorAll('#preview .paper')){const w=p.parentElement.clientWidth,base=p.classList.contains('wide')?1123:794;p.style.zoom=w>0?String(Math.min(1,w/base)):'1';}}
@@ -164,23 +163,23 @@ MODULES.push({
       for(let m=ms0[0];m&&m<=mEnd&&months.length<60;m=ymAdd(m,1))months.push(m);
       if(months.length){const anyPlan=c=>months.some(m=>planMonth(c,m));
         const t=h('table',{class:'form mon m1m'}),hr1=h('tr',null,h('th',{class:'mm',rowSpan:2,text:'월'})),hr2=h('tr');
-        for(const c of cn){const ap=anyPlan(c);hr1.append(h('th',{class:'c',colSpan:ap?3:2,text:keyLabel(c)}));hr2.append(h('th',{class:'s',text:'투입'}),ap?h('th',{class:'s',text:'계획'}):null,h('th',{class:'s',text:'누계'}));}
+        for(const c of cn){const ap=anyPlan(c);hr1.append(h('th',{class:'c',colSpan:ap?3:2,text:keyLabel(c)}));hr2.append(...[h('th',{class:'s',text:'투입'}),ap?h('th',{class:'s',text:'계획'}):null,h('th',{class:'s',text:'누계'})].filter(Boolean));}
         if(multi){hr1.append(h('th',{class:'c t',colSpan:2,text:'합 계'}));hr2.append(h('th',{class:'s',text:'투입'}),h('th',{class:'s',text:'누계'}));}
         t.append(h('thead',null,hr1,hr2));const tb=h('tbody'),cum={};let cumT=0;const cur=TODAY.slice(0,7);
         for(const m of months){let mt=0;const row=h('tr',{class:(m===ym?'today':'')+(m>cur?' fut':'')},h('td',{class:'mm num',text:`${m.slice(2,4)}.${m.slice(5)}`}));
           for(const c of cn){const v=MA[c]?.[m]||0,pl=planMonth(c,m),over=pl&&v>pl;cum[c]=(cum[c]||0)+v;mt+=v;
-            row.append(h('td',{class:'num'+(over?' over':''),title:over?`계획 ${fmt(pl)}명보다 ${fmt(v-pl)}명 많음`:'',text:m>cur?'':((over?'⚠':'')+(v?fmt(v):'-'))}),
-              anyPlan(c)?h('td',{class:'num pl',text:pl?fmt(pl):''}):null,h('td',{class:'num cum',text:m>cur?'':fmt(cum[c])}));}
+            row.append(...[h('td',{class:'num'+(over?' over':''),title:over?`계획 ${fmt(pl)}명보다 ${fmt(v-pl)}명 많음`:'',text:m>cur?'':((over?'⚠':'')+(v?fmt(v):'-'))}),
+              anyPlan(c)?h('td',{class:'num pl',text:pl?fmt(pl):''}):null,h('td',{class:'num cum',text:m>cur?'':fmt(cum[c])})].filter(Boolean));}
           cumT+=mt;if(multi)row.append(h('td',{class:'t num',text:m>cur?'':fmt(mt)}),h('td',{class:'num cum',text:m>cur?'':fmt(cumT)}));
           tb.append(row);}
         const fr=h('tr',{class:'sum'},h('td',{text:'계'}));
-        for(const c of cn){const tp=planTotal(c),ap=anyPlan(c);fr.append(h('td',{class:'num',text:fmt(cum[c]||0)}),ap?h('td',{class:'num pl',text:fmt(months.reduce((a,m)=>a+planMonth(c,m),0))}):null,h('td',{class:'num',text:tp?pc(cum[c]||0,tp):''}));}
+        for(const c of cn){const tp=planTotal(c),ap=anyPlan(c);fr.append(...[h('td',{class:'num',text:fmt(cum[c]||0)}),ap?h('td',{class:'num pl',text:fmt(months.reduce((a,m)=>a+planMonth(c,m),0))}):null,h('td',{class:'num',text:tp?pc(cum[c]||0,tp):''})].filter(Boolean));}
         if(multi)fr.append(h('td',{class:'t num',text:fmt(cumT)}),h('td',{class:'num'}));
         t.append(tb,h('tfoot',null,fr));
         p1.append(h('div',{class:'m1h',text:`협력업체별 월별 투입 (${months[0].replace('-','.')} ~ ${months[months.length-1].replace('-','.')})`}),t);}
       p1.append(h('div',{class:'p-note',text:'단위: 명 (1인 1일 = 1공수). 진하게 표시된 줄이 이달, 맨 아래 줄 누계 칸은 총 예상 대비 투입률. 계획 · 총 예상은 [공정 · 협력업체 · 투입 계획]에서 입력한 값입니다.'}));}
     else p1.append(h('div',{class:'p-empty',text:'이 달에 저장된 작업일보가 없습니다. 왼쪽에서 작업일보 PDF를 불러와 주세요.'}));
-    p1.append(signBox());box.append(h('div',{class:'paper-wrap'},p1));
+    box.append(h('div',{class:'paper-wrap'},p1));
     const main=P=>Object.entries(P.procs).sort((a,b)=>b[1]-a[1])[0][0];
     let list=Object.values(people).filter(P=>(!S.q||P.name.includes(S.q))&&(!S.pf||P.procs[S.pf]));
     list.sort((a,b)=>S.sortBy==='days'?(b.days-a.days||a.name.localeCompare(b.name,'ko')):S.sortBy==='name'?a.name.localeCompare(b.name,'ko'):(main(a).localeCompare(main(b),'ko')||a.name.localeCompare(b.name,'ko')));
@@ -683,7 +682,7 @@ MODULES.push({
     const ks=[];for(let i=6;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);ks.push(iso(d));}
     p.append(h('div',{style:'height:14px'}),h('table',{class:'form'},h('thead',null,h('tr',null,h('th',{text:'일자',style:'width:90px'}),h('th',{text:'인원',style:'width:70px'}),h('th',{text:'장비',style:'width:200px'}),h('th',{text:'작업 내용'}))),
       h('tbody',null,...ks.map(k=>{const w=workersOn(k),d=S.daily[k]||{};return h('tr',null,h('td',{class:'c num',text:`${md(k)} (${DOW[parse(k).getDay()]})`}),h('td',{class:'r num',text:w?w.v+'명':''}),h('td',{text:d.equip||''}),h('td',{text:d.note||''}));}))),
-      h('div',{class:'p-note',text:'작업일보가 저장된 날은 인원이 작업일보 기준으로 들어갑니다.'}),signBox());
+      h('div',{class:'p-note',text:'작업일보가 저장된 날은 인원이 작업일보 기준으로 들어갑니다.'}));
     box.append(h('div',{class:'paper-wrap'},p));}
 });
 
@@ -713,7 +712,7 @@ MODULES.push({
     if(sorted.length)p.append(h('table',{class:'form'},h('thead',null,h('tr',null,...[['No',40],['발생일',90],['구분',56],['내용',null],['처리',60],['해결일',90]].map(([t,w])=>h('th',{text:t,style:w?`width:${w}px`:null})))),
       h('tbody',null,...sorted.map((it,i)=>h('tr',null,h('td',{class:'c num',text:i+1}),h('td',{class:'c num',text:it.date||''}),h('td',{class:'c',text:(LV[it.level]||LV.info)[0]}),h('td',{text:it.text}),h('td',{class:'c',text:it.resolved?'완료':'미결'}),h('td',{class:'c num',text:it.resolvedAt||''}))))));
     else p.append(h('div',{class:'p-empty',text:'등록된 이슈가 없습니다.'}));
-    p.append(signBox());box.append(h('div',{class:'paper-wrap'},p));}
+    box.append(h('div',{class:'paper-wrap'},p));}
 });
 
 /* 앞으로 넣을 메뉴 자리 */
