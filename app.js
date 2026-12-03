@@ -80,7 +80,7 @@ MODULES.push({
         h('b',{text:'작업일보 PDF를 끌어다 놓거나, 눌러서 선택하세요'}),h('span',{text:'여러 장·여러 날짜가 든 PDF도 됩니다'}));
       ['dragenter','dragover'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add('over');}));
       ['dragleave','drop'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.remove('over');}));
-      drop.addEventListener('drop',e=>{const fs=[...(e.dataTransfer?.files||[])];if(fs.length)handleFiles(fs);});
+      drop.addEventListener('drop',e=>{e.stopPropagation();$('dropAll').hidden=true;const fs=[...(e.dataTransfer?.files||[])];if(fs.length)handleFiles(fs);});
       p.append(h('div',{class:'card'},h('h3',null,'PDF 불러오기 (작업일보 자동 채움)'),drop,
         h('div',{class:'prog',id:'prog',hidden:true}),
         h('div',{class:'hint',text:'PDF 안의 표에서 날짜·성명·공종·직종·공수를 읽어 [직접 작성] 탭에 채웁니다. 판독은 이 컴퓨터 안에서만 이뤄지며, 저장 전에 표에서 고칠 수 있어요. 원본 PDF도 저장 폴더에 함께 보관됩니다.'})));
@@ -268,6 +268,18 @@ async function handleFiles(files){
   progMsg(msgs.join(' / '));
   if(added){openTab('direct');setStatus(`${added}개 날짜를 채웠습니다. 확인 후 저장하세요.`,5000);}else refresh();
 }
+
+/* 화면 어디에 PDF를 끌어다 놓아도 작업일보로 불러옴 (잠금 중에는 무시 — 브라우저가 PDF를 열어 앱을 벗어나지 않도록 항상 막음) */
+(function(){let n=0;const ind=$('dropAll');const hasFiles=e=>[...(e.dataTransfer?.types||[])].includes('Files');
+  const show=on=>{ind.hidden=!on;};
+  document.addEventListener('dragenter',e=>{if(!hasFiles(e))return;e.preventDefault();if($('gate').hidden&&!document.querySelector('dialog[open]')){n++;show(true);}});
+  document.addEventListener('dragover',e=>{if(!hasFiles(e))return;e.preventDefault();e.dataTransfer.dropEffect=$('gate').hidden?'copy':'none';});
+  document.addEventListener('dragleave',e=>{if(!hasFiles(e))return;n=Math.max(0,n-1);if(!n)show(false);});
+  document.addEventListener('drop',e=>{if(!hasFiles(e))return;e.preventDefault();n=0;show(false);
+    if(!$('gate').hidden||document.querySelector('dialog[open]')||e.defaultPrevented&&e.target.closest&&e.target.closest('.drop'))return;
+    const fs=[...(e.dataTransfer.files||[])];if(!fs.length)return;
+    if(cur().id!=='manpower')location.hash='#manpower';handleFiles(fs);});
+})();
 
 /* ---------- 2. 공정 진척 ---------- */
 function planPct(s,e,at){if(!s||!e)return null;const t=days(s,e)+1;if(t<=0)return null;return Math.max(0,Math.min(1,(days(s,at)+1)/t));}

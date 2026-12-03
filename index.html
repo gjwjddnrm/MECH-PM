@@ -258,10 +258,12 @@ form.dlg h3{margin:0;font-size:17px}
 @media (max-width:1400px){.home{grid-template-columns:250px minmax(0,1fr)}.hright{grid-column:1/-1;grid-template-columns:1fr 1fr}.tiles{grid-template-columns:repeat(4,1fr)}}
 @media (max-width:900px){.home{grid-template-columns:minmax(0,1fr);padding:14px 16px}.hright{grid-template-columns:1fr}.h2c{grid-template-columns:1fr}.tiles{grid-template-columns:repeat(3,1fr)}}
 
+.dropall{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:rgba(11,31,134,.12);outline:3px dashed var(--form-navy);outline-offset:-10px;pointer-events:none}
+.dropall span{background:var(--panel);color:var(--ink);padding:18px 28px;border-radius:12px;border:2px dashed var(--form-navy);font-size:17px;font-weight:700}
 /* 인쇄: 미리보기 서식만 */
 @media print{
   body{background:#fff}
-  .sb,.top,.work,.pv-head,.gate,.home{display:none!important}
+  .sb,.top,.work,.pv-head,.gate,.home,.dropall{display:none!important}
   .app,.body{display:block}
   .preview{padding:0}
   .paper-wrap{overflow:visible;max-width:none;break-after:page}
@@ -319,6 +321,7 @@ form.dlg h3{margin:0;font-size:17px}
 <!-- 잠금 화면 (폴더 연결 · 처음 설정 · 잠금 해제) — 내용은 app.js가 채움 -->
 <div class="gate" id="gate"><div class="box" id="gateBox"></div></div>
 
+<div class="dropall" id="dropAll" hidden><span>📄 여기에 놓으면 작업일보로 불러옵니다 (여러 개 가능)</span></div>
 <datalist id="procList"></datalist>
 <input type="file" id="file" accept="application/pdf" multiple hidden>
 
@@ -373,6 +376,6 @@ form.dlg h3{margin:0;font-size:17px}
 <script src="lib/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous"></script>
 <script src="lib/pdf.worker.min.js" integrity="sha384-SnzOobpRMLXZ52iJvZm/C0fYw0OQemTXzTjIsdsfMcrCtCEe9qgzxTd3RSklO5x2" crossorigin="anonymous"></script>
 <script src="sec.js" integrity="sha384-DSIjIhuIJRcJ/Z3m7wuETiQS0V/nF97mTmvpzgZ6DqaW/VNq+ODbtA5Fslb6cck0" crossorigin="anonymous"></script>
-<script src="app.js" integrity="sha384-ZXki3Vk4Ftw8V9upC02EvMzObW7gHHvEufjRCOpB68FRvRS6CKhCyYgKXvGlUD4R" crossorigin="anonymous"></script>
+<script src="app.js" integrity="sha384-nQarzvIFsXt6yhfW1BGksv6i1JoVIWMJUjFVp48P+V2Mp/TN8DNECJg5Alpy+Z4U" crossorigin="anonymous"></script>
 </body>
 </html>

@@ -314,14 +314,18 @@
   });
 
   var dragCounter = 0;
-  ['dragenter','dragover'].forEach(function(evtName){
-    document.addEventListener(evtName, function(e){
-      if(!e.dataTransfer || !e.dataTransfer.types || e.dataTransfer.types.indexOf('Files')===-1) return;
-      e.preventDefault();
-      dragCounter++;
-      dropIndicator.classList.add('show');
-      pmeAppEl.classList.add('pme-dragover');
-    });
+  function hasFiles(e){ return !!(e.dataTransfer && e.dataTransfer.types && Array.prototype.indexOf.call(e.dataTransfer.types,'Files')!==-1); }
+  document.addEventListener('dragenter', function(e){
+    if(!hasFiles(e)) return;
+    e.preventDefault();
+    dragCounter++;
+    dropIndicator.classList.add('show');
+    pmeAppEl.classList.add('pme-dragover');
+  });
+  document.addEventListener('dragover', function(e){
+    if(!hasFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
   });
   ['dragleave'].forEach(function(evtName){
     document.addEventListener(evtName, function(e){
@@ -333,8 +337,9 @@
     });
   });
   document.addEventListener('drop', function(e){
-    if(!e.dataTransfer || !e.dataTransfer.files || !e.dataTransfer.files.length) return;
+    if(!hasFiles(e)) return;
     e.preventDefault();
+    if(!e.dataTransfer.files || !e.dataTransfer.files.length){ dragCounter = 0; dropIndicator.classList.remove('show'); pmeAppEl.classList.remove('pme-dragover'); return; }
     dragCounter = 0;
     dropIndicator.classList.remove('show');
     pmeAppEl.classList.remove('pme-dragover');
