@@ -282,7 +282,7 @@ async function importText(text){
 
 /* 태블릿 → PC 로 보내기 : 안드로이드 공유 창(구글 드라이브 선택) / 공유가 안 되면 파일로 내려받기 */
 async function sendRec(r){
-  if(!M.link){openTab('link');setStatus('먼저 PC와 연결하세요.',4000);return;}
+  if(!M.link){openTab('link');setStatus('먼저 PC와 연결하세요: [📷 PC 화면 QR 찍기]로 PC 화면의 QR을 비추면 됩니다.',8000);return;}
   await flushAll();const sentAt=nowIso();let text;
   try{text=await sealFor(r,sentAt);}catch(e){setStatus(e.message);return;}
   const d=new Date(),name=`회의록_${r.date}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}_${r.id.slice(-4)}.txt`;
@@ -357,7 +357,8 @@ const MOD={
     h('button',{onclick:()=>{newRec();openTab('edit');}},icon('i-plus'),'새 회의록'),
     r?h('button',{onclick:()=>saveNow(r),title:'지금 저장하고 끝 시간을 지금으로 적습니다 (고칠 때마다 자동 저장도 됩니다)'},icon('i-save'),'저장'):null,
     r?h('button',{onclick:()=>savePdf(r)},icon('i-pdf'),'PDF 저장'):null,
-    r&&M.link?h('button',{class:'primary',onclick:()=>sendRec(r)},icon('i-send'),'PC로 보내기'):null].filter(Boolean);},
+    // 받는 PC(받기 열쇠가 있고 보낼 곳이 없는 기기)에서는 숨김. 그 밖에는 늘 보이고, 연결 전이면 누를 때 연결 화면으로 안내
+    r&&(M.link||!M.recv)?h('button',{class:'primary',title:M.link?'':'먼저 PC와 연결해야 합니다',onclick:()=>sendRec(r)},icon('i-send'),M.link?'PC로 보내기':'PC로 보내기 (연결 필요)'):null].filter(Boolean);},
   tabs:[
     {id:'list',label:'목록',render(p){
       const all=sorted(),q=M.q.trim().toLowerCase();
@@ -402,7 +403,7 @@ const MOD={
         h('div',{class:'hint',text:'태블릿을 참석자에게 건네 주세요. 이름을 누르면 서명 칸이 열립니다. 명단에 없는 분은 아래 [참석자 추가하고 서명]을 누르면 소속·성명을 직접 적고 서명합니다.'}),
         r.people.length?list:null,
         h('button',{class:'primary block bigbtn',disabled:r.people.length>=MAXP,onclick:()=>signDialog(r,null)},r.people.length>=MAXP?`참가자 칸이 가득 찼어요 (${MAXP}명)`:'＋ 참석자 추가하고 서명'),
-        M.link?h('button',{class:'block bigbtn',onclick:()=>sendRec(r)},'서명 끝 · PC로 보내기'):h('button',{class:'block',onclick:()=>openTab('link')},'PC와 연결하기 (보내려면 먼저 연결)')));}},
+        h('button',{class:'block bigbtn',onclick:()=>sendRec(r)},M.link?'서명 끝 · PC로 보내기':'서명 끝 · PC로 보내기 (먼저 PC 연결)')));}},
     {id:'link',label:'PC 연결',render(p){linkPane(p);}}],
   preview(box){const r=curRec();const pages=layout(r||blank());
     box.append(h('div',{class:'pv-head'},h('div',{class:'l'},h('b',null,'미리보기'),r?` · 양식 그대로 PDF로 저장됩니다 · ${pages.length}쪽`:' · 빈 양식'),
