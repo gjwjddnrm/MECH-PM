@@ -47,11 +47,12 @@
 index.html   화면 (CSP·SRI 설정 포함, 인라인 스크립트 없음)
 sec.js       보안 코어 — 암호화·잠금·백업 (window.MSec)
 app.js       앱 기능 — 메뉴 모듈·작업일보 판독·집계
-lib/         PDF 읽기 도구 (pdf.js 3.11.174, Apache-2.0) — 인터넷 없이 동작
-build.py     스크립트 SHA-384 지문 다시 계산
+lib/         pdf.js 3.11.174(Apache-2.0), pdf-lib 1.17.1(MIT), JSZip 3.10.1(MIT) — 외부 CDN 없이 동작
+pdf-editor/  PDF 편집기 (마크업·페이지 관리·PDF/JPG/Word 저장) — 홈의 [PDF 편집기] 버튼으로 열림
+build.py     두 화면(index.html, pdf-editor/index.html)의 스크립트 SHA-384 지문 다시 계산
 ```
 
-**`sec.js`·`app.js`·`lib/`를 고친 뒤에는 꼭 `python build.py`를 실행**하세요. 지문이 맞지 않는 스크립트는 브라우저가 실행하지 않습니다.
+**`sec.js`·`app.js`·`pdf-editor/editor.js`·`lib/`를 고친 뒤에는 꼭 `python build.py`를 실행**하세요. 지문이 맞지 않는 스크립트는 브라우저가 실행하지 않습니다.
 
 ## 메뉴 추가하기
 

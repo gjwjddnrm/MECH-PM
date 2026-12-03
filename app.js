@@ -366,8 +366,9 @@ MODULES.push({
 const LINK_ICONS=[['i-link','링크'],['i-fire','소방'],['i-pdf','PDF'],['i-doc','문서'],['i-sheet','표'],['i-people','사람'],['i-chart','차트'],['i-pipe','설비']];
 const LINK_COLORS=['#0b1f86','#c8372d','#f2592a','#1f8a5b','#2f6fb5','#7a3fb0','#b87300','#3b4150'];
 const DEFAULT_LINKS=[{id:'woomi',name:'소방안전관리도 WOOMI',url:'https://gjwjddnrm.github.io/Woomi-EM/',icon:'i-fire',color:'#c8372d'},{id:'pdfedit',name:'PDF 편집기',url:'',icon:'i-pdf',color:'#f2592a'}];
-const links=()=>Array.isArray(S.cfg.links)?S.cfg.links:DEFAULT_LINKS;
-const safeUrl=u=>{try{const x=new URL(String(u||'').trim());return x.protocol==='https:'||(x.protocol==='http:'&&/^(localhost|127\.0\.0\.1)$/.test(x.hostname))?x.href:'';}catch(e){return '';}};
+const BUILTIN={pdfedit:()=>new URL('pdf-editor/',location.href).href};
+const links=()=>(Array.isArray(S.cfg.links)?S.cfg.links:DEFAULT_LINKS).map(l=>!l.url&&BUILTIN[l.id]?{...l,url:BUILTIN[l.id]()}:l);
+const safeUrl=u=>{try{const x=new URL(String(u||'').trim());return x.protocol==='https:'||(x.protocol==='http:'&&(/^(localhost|127\.0\.0\.1)$/.test(x.hostname)||x.origin===location.origin))?x.href:'';}catch(e){return '';}};
 function openLink(l){const u=safeUrl(l.url);if(!u){editLink(l);return;}const w=window.open(u,'_blank','noopener,noreferrer');if(w)w.opener=null;}
 let editingLink=null;
 function editLink(l){editingLink=l||null;$('lName').value=l?.name||'';$('lUrl').value=l?.url||'';
