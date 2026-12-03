@@ -29,7 +29,7 @@ const sha256=async u8=>new Uint8Array(await subtle.digest('SHA-256',u8));
 const MP={rec:r=>`회의록/기록/${(isDate(r.date)?r.date:TODAY).slice(0,4)}/${r.id}`,dir:'회의록/기록',recv:'회의록/설정/받기열쇠',link:'회의록/설정/보낼곳'};
 const MAXP=12;                       // 양식 참가자 칸 (왼쪽 6 + 오른쪽 6)
 const MAGIC='MECHPM-MEETING-1';
-const M={list:{},cur:null,q:'',recv:null,recvKey:null,link:null,inbox:{st:null,at:0,busy:false,bad:new Set(),err:'',got:0}};
+const M={list:{},cur:null,q:'',recv:null,recvKey:null,link:null,inbox:{st:null,at:0,busy:false,bad:new Map(),err:'',got:0}};
 
 /* ---------------- 자료 정리 (받은 파일·백업은 믿지 않고 다시 다듬음) ---------------- */
 const str=(v,n)=>String(v??'').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g,'').slice(0,n);
@@ -320,12 +320,13 @@ async function scanInbox(manual){
   ib.busy=true;let got=0,errs=[];const fresh=[];const before=(ib.err||'')+'|'+(ib.st?.ready??'')+'|'+(ib.st?.name||'');
   try{ib.st=await Sec.inbox.state();ib.err='';
     if(ib.st.ready){
-      for(const f of await Sec.inbox.list()){const tag=f.name+'|'+f.modified;if(ib.bad.has(tag)&&!manual)continue;
+      // 못 연 파일은 1분 뒤 다시 시도 (드라이브가 아직 내려받는 중이었을 수 있음). 크기·수정 시각이 바뀌면 바로 다시 시도
+      for(const f of await Sec.inbox.list()){if(!f.size)continue;const tag=f.name+'|'+f.modified+'|'+f.size;if(!manual&&ib.bad.has(tag)&&Date.now()-ib.bad.get(tag)<60000)continue;
         try{const t=await Sec.inbox.read(f.name);if(t==null)continue;
-          if(!t.startsWith(MAGIC)){ib.bad.add(tag);continue;}
+          if(!t.startsWith(MAGIC)){ib.bad.set(tag,Date.now());continue;}
           const res=await importText(t,fresh);if(res!=='old')got++;
           await Sec.inbox.remove(f.name);ib.bad.delete(tag);}
-        catch(e){ib.bad.add(tag);errs.push(`${f.name}: ${e.message}`);}}}
+        catch(e){ib.bad.set(tag,Date.now());errs.push(`${f.name}: ${e.message}`);}}}
     ib.at=Date.now();}
   catch(e){console.error(e);ib.err=e.name==='NotAllowedError'?'수신 폴더 권한이 없습니다. [PC 연결] 탭에서 다시 연결하세요.':(e.message||e.name);}
   finally{ib.busy=false;}
