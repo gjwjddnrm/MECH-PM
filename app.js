@@ -71,12 +71,12 @@ const MODULES=[];
 MODULES.push({
   id:'manpower',group:'인력',label:'작업일보 · 출력 집계',icon:'i-people',
   title:'작업일보 · 출력 집계',sub:'PDF 작업일보 → 공정별 출력인원 · 이름별 출력일 자동 정리',
-  badge:()=>S.drafts.length||null,
+  badge:()=>S.drafts.filter(d=>!d.saved).length||null,
   actions(){return[
     h('button',{onclick:()=>{newDraft();openTab('direct');}},icon('i-plus'),'새로 작성'),
     h('button',{onclick:()=>printDoc()},icon('i-print'),'인쇄 · PDF'),
     h('button',{onclick:exportCsv},icon('i-sheet'),'엑셀(CSV)'),
-    h('button',{class:'primary',disabled:!S.drafts.length,onclick:saveAllDrafts},icon('i-save'),S.drafts.length>1?`새 기록 저장 (${S.drafts.length})`:'새 기록 저장')];},
+    (n=>h('button',{class:'primary',disabled:!n,title:'고친 내용은 자동으로 저장됩니다. 이 버튼은 아직 한 번도 저장되지 않은 것을 한꺼번에 저장합니다.',onclick:saveAllDrafts},icon('i-save'),n?`미저장 ${n}건 저장`:'모두 자동 저장됨'))(S.drafts.filter(d=>!d.saved).length)];},
   tabs:[
     {id:'load',label:'기록 · 불러오기',render(p){
       const drop=h('div',{class:'drop',tabIndex:0,role:'button','aria-label':'작업일보 PDF 선택',onclick:()=>$('file').click(),onkeydown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('file').click();}}},
@@ -89,14 +89,14 @@ MODULES.push({
         h('div',{class:'hint',text:'PDF 안의 표에서 날짜·성명·공종·직종·공수를 읽어 [직접 작성] 탭에 채웁니다. 판독은 이 컴퓨터 안에서만 이뤄지며, 저장 전에 표에서 고칠 수 있어요. 원본 PDF도 저장 폴더에 함께 보관됩니다.'})));
       if(S.drafts.length){const dl=h('ul',{class:'recs'});
         S.drafts.forEach(d=>{const n=d.entries.filter(e=>(e.name||'').trim()).length,chk=d.entries.filter(e=>e._chk).length,warn=!d.date||/⚠/.test(d.notes||'');
-          dl.append(h('li',{class:S.curD===d?'on':''},h('span',{class:'chip '+(warn?'c-bad':chk?'c-warn':'c-ok'),text:!d.date?'날짜?':warn?'확인':chk?`확인 ${chk}`:'OK'}),
-            h('div',{class:'m',onclick:()=>editDraft(d)},h('b',{class:'num',text:d.date&&!isNaN(parse(d.date))?`${d.date} (${DOW[parse(d.date).getDay()]})${S.reports[d.date]&&d.origDate!==d.date?' · 저장된 날짜에 합침':''}`:'날짜 없음 — 눌러서 입력'}),
+          dl.append(h('li',{class:S.curD===d?'on':''},h('span',{class:'chip '+(warn?'c-bad':chk?'c-warn':'c-ok'),title:d.saved?'저장됨':'아직 저장 안 됨',text:(!d.date?'날짜?':warn?'확인':chk?`확인 ${chk}`:'OK')+(d.saved?' ✓':'')}),
+            h('div',{class:'m',onclick:()=>editDraft(d)},h('b',{class:'num',text:d.date&&!isNaN(parse(d.date))?`${d.date} (${DOW[parse(d.date).getDay()]})${d.saved?'':' · 저장 전'}`:'날짜 없음 — 눌러서 입력'}),
               h('span',{text:`${n}명 · ${d.entries.map(e=>(e.name||'').trim()).filter(Boolean).join(', ')||'이름 없음'}`})),
             h('button',{class:'ghost',onclick:()=>editDraft(d)},'수정')));});
-        const drop2=h('button',{class:'danger'},'모두 버리기');armed(drop2,'모두 버리기','한 번 더 누르면 저장 안 한 내용을 모두 버립니다',()=>{S.drafts=[];S.curD=null;refresh();});
-        p.append(h('div',{class:'card'},h('h3',null,h('span',null,`저장 전 확인 ( ${S.drafts.length} 건 )`),h('span',{class:'chip c-warn',text:'아직 저장 안 됨'})),
-          h('div',{class:'hint',text:'줄을 누르면 [직접 작성]에서 그 날짜만 열려요. 노란·빨간 표시는 확인이 필요한 날짜입니다. 다 봤으면 위의 [새 기록 저장]으로 한 번에 저장하세요.'}),
-          dl,h('div',{class:'row2'},drop2,h('button',{class:'primary',onclick:saveAllDrafts},`모두 저장 (${S.drafts.length})`))));}
+        const drop2=h('button',{},'확인 끝 · 목록 비우기');armed(drop2,'확인 끝 · 목록 비우기','한 번 더 누르면 목록만 비웁니다 (저장된 기록은 그대로)',async()=>{await flushAllSaves();S.drafts=S.drafts.filter(d=>!d.saved);S.curD=null;refresh();});
+        p.append(h('div',{class:'card'},h('h3',null,h('span',null,`확인 목록 ( ${S.drafts.length} 건 )`),(u=>h('span',{class:'chip '+(u?'c-warn':'c-ok'),text:u?`저장 전 ${u}건`:'모두 저장됨'}))(S.drafts.filter(d=>!d.saved).length)),
+          h('div',{class:'hint',text:'읽은 내용은 이미 저장돼 있어요. 줄을 누르면 [직접 작성]에서 그 날짜만 열리고, 고치는 즉시 자동 저장됩니다. 노란·빨간 표시가 확인할 날짜예요. 다 봤으면 [확인 끝 · 목록 비우기].'}),
+          dl,h('div',{class:'row2'},drop2)));}
       const ks=Object.keys(S.reports).filter(k=>k.startsWith(S.month)).sort().reverse();
       const list=h('ul',{class:'recs'});
       for(const k of ks){const r=S.reports[k];
@@ -211,56 +211,79 @@ async function savePlan(plan){const c={...S.cfg,coPlan:plan};if(await save(()=>S
 function repFiles(r){return Array.isArray(r.files)?r.files.filter(f=>f&&f.path):(r.file?[{path:r.file,name:r.fileName||'',process:''}]:[]);}
 function newDraft(){const d={date:TODAY,file:'',entries:[{name:'',process:'',trade:'',gongsu:1,count:1}],notes:''};S.drafts.push(d);S.curD=d;}
 function editDraft(d){S.curD=d;openTab('direct');}
-function openReport(k){const r=S.reports[k];S.drafts=S.drafts.filter(d=>d.origDate!==k);const cs=[...new Set((r.entries||[]).map(e=>e.company||''))];const d={date:k,origDate:k,company:cs.length===1?cs[0]:'',files:repFiles(r),fileName:r.fileName||'',entries:(r.entries||[]).map(e=>({...e})),notes:''};S.drafts.unshift(d);editDraft(d);}
+function openReport(k){const r=S.reports[k];const allKeys=new Set((r.entries||[]).map(coOf));const ex=S.drafts.find(d=>d.origDate===k&&(d.full||[...allKeys].every(c=>(d.keys||[]).includes(c))));if(ex){editDraft(ex);return;}const cs=[...new Set((r.entries||[]).map(e=>e.company||''))];const d={date:k,origDate:k,full:true,saved:true,savedAt:r.savedAt||'',company:cs.length===1?cs[0]:'',files:repFiles(r),fileName:r.fileName||'',entries:(r.entries||[]).map(e=>({...e})),notes:''};S.drafts.unshift(d);editDraft(d);}
 async function openOriginal(path){try{const f=await Sec.readBlob(path,'application/pdf');if(!f){setStatus('원본 PDF를 찾지 못했습니다.',4000);return;}
   const url=URL.createObjectURL(f);const w=window.open(url,'_blank','noopener');if(!w)download('원본.pdf',f,'application/pdf');setTimeout(()=>URL.revokeObjectURL(url),60000);}catch(e){setStatus(e.message);}}
 function draftCard(d,di){
   const cnt=()=>`${d.entries.reduce((s,e)=>s+(Number(e.count)||1),0)}명`;
   const chip=h('span',{class:'chip c-info',text:cnt()});
+  const ss=h('span',{class:'savestate',id:'saveState'});saveStateText(d,ss);
+  const ch=()=>queueSave(d);   // 고칠 때마다 자동 저장 (잠깐 멈추면 저장)
   const t=h('table',{class:'edit'},h('thead',null,h('tr',null,...['#','성명','공정','직종','공수','인원',''].map(x=>h('th',{text:x})))));const tb=h('tbody');
-  d.entries.forEach((e,ei)=>{const mk=(k,type,attrs)=>h('td',null,h('input',Object.assign({type:type||'text',class:e._chk&&(k==='name'||k==='trade')?'chk':'',value:e[k]??'',id:`d${di}_${ei}_${k}`,oninput:ev=>{e[k]=type==='number'?Number(ev.target.value):ev.target.value;if(k==='name'){e._chk=false;ev.target.classList.remove('chk');}chip.textContent=cnt();}},attrs||{})));
+  d.entries.forEach((e,ei)=>{const mk=(k,type,attrs)=>h('td',null,h('input',Object.assign({type:type||'text',class:e._chk&&(k==='name'||k==='trade')?'chk':'',value:e[k]??'',id:`d${di}_${ei}_${k}`,oninput:ev=>{e[k]=type==='number'?Number(ev.target.value):ev.target.value;if(k==='name'){e._chk=false;ev.target.classList.remove('chk');}chip.textContent=cnt();ch();}},attrs||{})));
     const proc=mk('process','text',{placeholder:'배관'});proc.firstChild.setAttribute('list','procList');
     tb.append(h('tr',null,h('td',{class:'n',text:ei+1}),mk('name','text',{placeholder:'(이름 없음)'}),proc,mk('trade'),mk('gongsu','number',{step:'0.5',min:'0',style:'width:62px'}),mk('count','number',{step:'1',min:'1',style:'width:54px'}),
-      h('td',null,h('button',{class:'ghost','aria-label':'이 줄 삭제',title:'이 줄 삭제',onclick:()=>{d.entries.splice(ei,1);refresh();}},'✕'))));});
+      h('td',null,h('button',{class:'ghost','aria-label':'이 줄 삭제',title:'이 줄 삭제',onclick:()=>{d.entries.splice(ei,1);queueSave(d,0);refresh();}},'✕'))));});
   t.append(tb);
   const prev=Object.keys(S.reports).filter(k=>k<(d.date||TODAY)).sort().pop();
-  return h('div',{class:'card'},h('h3',null,h('span',null,d.origDate?'작업일보 수정':'새 작업일보'),chip),
-    h('div',{style:'display:flex;gap:8px;align-items:center;flex-wrap:wrap'},h('label',{class:'f',style:'display:flex;gap:6px;align-items:center'},'작업일자',h('input',{type:'date',value:d.date,id:'dDate'+di,style:'width:auto',onchange:e=>{d.date=e.target.value;refresh();}})),
-      !d.date?h('span',{class:'chip c-bad',text:'날짜를 입력하세요'}):(S.reports[d.date]&&d.date!==d.origDate)?h('span',{class:'chip c-warn',text:'이미 저장된 날짜 · 같은 공정은 바꾸고 다른 공정은 합침'}):null,
+  return h('div',{class:'card'},h('h3',null,h('span',null,d.full?'작업일보 수정':d.saved?'작업일보 (자동 저장됨)':'새 작업일보'),chip),
+    h('div',{style:'display:flex;gap:8px;align-items:center;flex-wrap:wrap'},h('label',{class:'f',style:'display:flex;gap:6px;align-items:center'},'작업일자',h('input',{type:'date',value:d.date,id:'dDate'+di,style:'width:auto',onchange:e=>{d.date=e.target.value;queueSave(d,0);refresh();}})),
+      !d.date?h('span',{class:'chip c-bad',text:'날짜를 넣으면 자동 저장됩니다'}):(!d.full&&S.reports[d.date]&&d.date!==d.origDate)?h('span',{class:'chip c-warn',text:'이미 기록이 있는 날짜 · 같은 업체 줄만 바꾸고 합침'}):null,
       d.fileName?h('span',{class:'chip c-mute',text:d.fileName}):null),
-    h('label',{class:'f',style:'display:flex;gap:6px;align-items:center;margin-top:6px'},'협력업체',h('input',{type:'text',value:d.company||'',id:'dCo'+di,list:'coList',placeholder:[...new Set(d.entries.map(e=>e.company).filter(Boolean))].join(', ')||'예: 케이텔',style:'flex:1',oninput:e=>{d.company=e.target.value;}})),
+    h('label',{class:'f',style:'display:flex;gap:6px;align-items:center;margin-top:6px'},'협력업체',h('input',{type:'text',value:d.company||'',id:'dCo'+di,list:'coList',placeholder:[...new Set(d.entries.map(e=>e.company).filter(Boolean))].join(', ')||'예: 케이텔',style:'flex:1',oninput:e=>{d.company=e.target.value;ch();}})),
     d.notes?h('div',{class:'hint',text:d.notes}):null,
-    d.preview&&d.preview.length?h('details',{class:'scanprev'},h('summary',{text:'원본 스캔 그림 보기 (이름 확인용)'}),...d.preview.map(u=>/^data:image\/jpeg;base64,/.test(u)?h('img',{src:u,alt:'스캔 원본'}):null)):null,
+    d.preview&&d.preview.length?h('details',{class:'scanprev',open:d.entries.some(e=>e._chk)},h('summary',{text:'원본 스캔 그림 보기 (이름 확인용)'}),...d.preview.map(u=>/^data:image\/jpeg;base64,/.test(u)?h('img',{src:u,alt:'스캔 원본'}):null)):null,
     h('div',{class:'scroll'},t),
     h('div',{class:'row2'},h('button',{onclick:()=>{const l=d.entries[d.entries.length-1]||{};d.entries.push({name:'',process:l.process||'',trade:'',gongsu:1,count:1});refresh();}},'+ 줄 추가'),
-      h('button',{disabled:!prev,title:prev?`${prev} 명단을 그대로 가져옵니다`:'',onclick:()=>{d.entries=(S.reports[prev].entries||[]).map(e=>({...e}));refresh();}},prev?`전날(${md(prev)}) 명단 불러오기`:'이전 기록 없음')),
-    h('div',{class:'fa'},h('button',{class:'ghost',onclick:()=>{S.drafts.splice(di,1);refresh();}},'버리기'),h('button',{class:'primary',disabled:!d.date||!d.entries.length,onclick:e=>saveDraft(d,e.target)},'이 날짜 저장')));
+      h('button',{disabled:!prev,title:prev?`${prev} 명단을 그대로 가져옵니다`:'',onclick:()=>{d.entries=(S.reports[prev].entries||[]).map(e=>({...e}));queueSave(d,0);refresh();}},prev?`전날(${md(prev)}) 명단 불러오기`:'이전 기록 없음')),
+    h('div',{class:'fa',style:'align-items:center'},ss,h('button',{class:'ghost',title:d.saved?'저장된 기록은 그대로 두고 이 목록에서만 뺍니다':'저장하지 않고 버립니다',onclick:async()=>{await flushSave(d);S.drafts.splice(S.drafts.indexOf(d),1);if(!S.drafts.length)S.tab.manpower='load';refresh();}},d.saved?'목록에서 빼기':'버리기')));
 }
-async function saveDraft(d,btn,quiet){
-  if(!d.date)return false;if(btn)btn.disabled=true;
-  const entries=d.entries.filter(e=>(e.name||'').trim()||(e.process||'').trim()).map(e=>({name:(e.name||'').trim(),process:(e.process||'').trim()||'미분류',company:((d.company||'').trim()||(e.company||'').trim()),trade:(e.trade||'').trim(),gongsu:Number(e.gongsu)||0,count:Math.max(1,Math.round(Number(e.count)||1))}));
-  // 같은 날짜에 이미 다른 기록이 있으면(다른 공종의 일보 등) 같은 공정 줄만 바꾸고 나머지는 합침
-  const old=S.reports[d.date],merge=old&&d.origDate!==d.date;
-  const procs=new Set(entries.map(coOf));let files=[...(d.files||(d.file?[{path:d.file,name:d.fileName||'',process:''}]:[]))],gone=[],all=entries;
-  if(merge){all=(old.entries||[]).filter(e=>!procs.has(coOf(e))&&!procs.has(e.process)).concat(entries);
-    for(const f of repFiles(old))(f.process&&f.process.split(',').every(p=>procs.has(p))?gone:files).push(f);}
+/* ---------- 자동 저장 ---------- */
+const saveTimers=new Map(),saveChains=new WeakMap();
+function saveStateText(d,el){el=el||$('saveState');if(!el||S.curD!==d)return;
+  el.textContent=!d.date?'날짜를 넣으면 자동 저장':d._busy?'저장 중…':d._err?'⚠ 저장 실패 — '+d._err:d.savedAt?`✓ 자동 저장됨 ${new Date(d.savedAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}`:'고치면 자동으로 저장됩니다';
+  el.className='savestate'+(d._err?' bad':d.savedAt&&!d._busy?' ok':'');}
+function queueSave(d,delay=700){clearTimeout(saveTimers.get(d));saveTimers.set(d,setTimeout(()=>{saveTimers.delete(d);runSave(d);},delay));}
+function runSave(d){const p=(saveChains.get(d)||Promise.resolve()).then(async()=>{d._busy=true;saveStateText(d);await storeDraft(d);d._busy=false;saveStateText(d);
+  if(cur().id==='manpower')renderPreviewOnly();renderMenu();});saveChains.set(d,p.catch(()=>{}));return p;}
+async function flushSave(d){if(saveTimers.has(d)){clearTimeout(saveTimers.get(d));saveTimers.delete(d);await runSave(d);}else await (saveChains.get(d)||Promise.resolve());}
+async function flushAllSaves(){for(const d of [...saveTimers.keys()])await flushSave(d);}
+const cleanEntries=d=>d.entries.filter(e=>(e.name||'').trim()||(e.process||'').trim()).map(e=>({name:(e.name||'').trim(),process:(e.process||'').trim()||'미분류',company:((d.company||'').trim()||(e.company||'').trim()),trade:(e.trade||'').trim(),gongsu:Number(e.gongsu)||0,count:Math.max(1,Math.round(Number(e.count)||1))}));
+/* 작성 중인 한 날짜를 저장 기록에 반영. full(기록 수정) = 그 날짜 전체를 바꿈, 아니면 같은 업체(공정) 줄만 바꾸고 다른 업체 줄은 그대로 둠 */
+async function storeDraft(d){
+  d._err='';if(!d.date||!isDate(d.date)||isNaN(parse(d.date)))return false;
+  const entries=cleanEntries(d);if(!entries.length&&!d.saved)return false;
+  const keys=new Set([...entries.map(coOf),...(d.keys||[])]),procs=new Set(entries.map(e=>e.process));
+  const mine=e=>keys.has(coOf(e))||(!e.company&&procs.has(e.process));
+  const moved=d.origDate&&d.origDate!==d.date,old=S.reports[d.date];let files,all,gone=[];
+  if(d.full&&(!old||d.origDate===d.date||moved)){all=entries;files=[...(d.files||[])];if(old&&moved)for(const f of repFiles(old))if(!files.some(x=>x.path===f.path))files.push(f);
+    if(old&&moved)all=(old.entries||[]).concat(entries);}
+  else{all=(old?.entries||[]).filter(e=>!mine(e)).concat(entries);files=[];
+    for(const f of repFiles(old||{}))(f.path!==d.savedPath&&f.process&&f.process.split(',').every(p=>keys.has(p)||procs.has(p))?gone:files).push(f);}
   const rec={date:d.date,files:null,file:'',fileName:'',entries:all,savedAt:new Date().toISOString()};
+  let prevRec=null;
   const ok=await save(async()=>{
     if(d.fileObj&&!d.savedPath){const path=`원본PDF/${d.date.slice(0,4)}/${d.date}_${uid()}`;await Sec.writeBlob(path,await extractPages(d.fileObj,d.pages,d.pageCount));d.savedPath=path;}
-    if(d.savedPath&&!files.some(f=>f.path===d.savedPath))files.push({path:d.savedPath,name:d.fileName||'',process:[...procs].join(',')});
+    if(d.savedPath&&!files.some(f=>f.path===d.savedPath))files.push({path:d.savedPath,name:d.fileName||'',process:[...new Set(entries.map(coOf))].join(',')});
     rec.files=files;rec.file=files[0]?.path||'';rec.fileName=files.map(f=>f.name).filter(Boolean).join(', ');
-    await Sec.writeJSON(P.report(d.date),rec);
+    if(all.length||files.length)await Sec.writeJSON(P.report(d.date),rec);else await Sec.remove(P.report(d.date));
     for(const f of gone)await Sec.remove(f.path);
-    if(d.origDate&&d.origDate!==d.date)await Sec.remove(P.report(d.origDate));
-  },quiet?'':`${d.date} 작업일보 ${all.reduce((s,e)=>s+e.count,0)}명 저장했습니다.`);
-  if(!ok){if(btn)btn.disabled=false;return false;}
-  if(d.origDate&&d.origDate!==d.date)delete S.reports[d.origDate];
-  S.reports[d.date]=rec;
-  const i=S.drafts.indexOf(d);if(i>=0)S.drafts.splice(i,1);S.month=d.date.slice(0,7);if(!S.drafts.length)S.tab.manpower='load';if(!quiet)refresh();return true;
+    if(moved){const o=S.reports[d.origDate];
+      if(o){if(d.full)await Sec.remove(P.report(d.origDate));
+        else{const rest=(o.entries||[]).filter(e=>!mine(e)),rf=repFiles(o).filter(f=>f.path!==d.savedPath);
+          if(rest.length||rf.length){prevRec={...o,entries:rest,files:rf,file:rf[0]?.path||''};await Sec.writeJSON(P.report(d.origDate),prevRec);}else await Sec.remove(P.report(d.origDate));}}}
+  },'');
+  if(!ok){d._err='다시 고치면 다시 시도합니다';return false;}
+  if(moved){if(prevRec)S.reports[d.origDate]=prevRec;else delete S.reports[d.origDate];}
+  if(all.length||files.length)S.reports[d.date]=rec;else delete S.reports[d.date];
+  d.origDate=d.date;d.saved=true;d.savedAt=rec.savedAt;d.keys=[...new Set(entries.map(coOf))];if(d.full)d.files=files;delete d.fileObj;
+  return true;
 }
-async function saveAllDrafts(){const list=S.drafts.filter(d=>d.date&&d.entries.length);let n=0,i=0;
-  for(const d of list){progMsg(`저장 중… ${++i}/${list.length}`);setStatus(`저장 중… ${i}/${list.length}`);if(await saveDraft(d,null,true))n++;}
-  progMsg('');refresh();setStatus(`${n}개 날짜를 저장했습니다.${S.drafts.length?` 남은 ${S.drafts.length}건은 날짜를 확인해 주세요.`:''}`,6000);}
+/* 아직 저장 안 된 것들을 한 번에 저장 (목록은 그대로 두고 확인용으로 남김) */
+async function saveAllDrafts(){await flushAllSaves();const list=S.drafts.filter(d=>!d.saved&&d.date&&d.entries.length);let n=0,i=0;
+  for(const d of list){progMsg(`저장 중… ${++i}/${list.length}`);setStatus(`저장 중… ${i}/${list.length}`);if(await storeDraft(d))n++;}
+  progMsg('');const fd=list.find(d=>d.saved);if(fd)S.month=fd.date.slice(0,7);refresh();
+  const left=S.drafts.filter(d=>!d.saved).length;setStatus(`${n}개 날짜를 저장했습니다.${left?` 날짜가 없는 ${left}건은 날짜를 넣으면 자동 저장됩니다.`:''}`,6000);}
 function exportCsv(){const ym=S.month,dates=monthDays(ym),keys=dates.filter(k=>S.reports[k]);const {people}=aggregate(keys);
   const esc=v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
   const rows=[['일자','요일','성명','공정','직종','공수','인원']];
@@ -355,7 +378,7 @@ function cellImage(G,[X0,Y0,X1,Y1],minInk){const {g,W}=G;X0=Math.max(0,X0|0);Y0=
   const c=new Uint8Array(w*hh);for(let y=0;y<hh;y++)for(let x=0;x<w;x++)c[y*w+x]=g[(Y0+y)*W+X0+x];
   const rowD=y=>{let n=0;for(let x=0;x<w;x++)if(c[y*w+x]<DARK)n++;return n/w;},colD=x=>{let n=0;for(let y=0;y<hh;y++)if(c[y*w+x]<DARK)n++;return n/hh;};
   const wr=new Uint8Array(hh),wc=new Uint8Array(w);
-  for(let y=0;y<hh;y++){const r=rowD(y),edge=y<hh*.25||y>hh*.75;if(r>.8||(edge&&r>.15)){wr[y]=1;if(y>0)wr[y-1]=1;if(y<hh-1)wr[y+1]=1;}}
+  for(let y=0;y<hh;y++){const r=rowD(y),edge=y<hh*.1||y>hh*.9;if(r>.8||(edge&&r>.5)){wr[y]=1;if(y>0)wr[y-1]=1;if(y<hh-1)wr[y+1]=1;}}
   for(let x=0;x<w;x++){if(colD(x)>.8){wc[x]=1;if(x>0)wc[x-1]=1;if(x<w-1)wc[x+1]=1;}}
   const m=3;let ink=0,ya=1e9,yb=-1,xa=1e9,xb=-1;
   for(let y=0;y<hh;y++)for(let x=0;x<w;x++){const i=y*w+x;if(wr[y]||wc[x]||y<m||y>=hh-m||x<m||x>=w-m){c[i]=255;continue;}if(c[i]<DARK){ink++;if(y<ya)ya=y;if(y>yb)yb=y;if(x<xa)xa=x;if(x>xb)xb=x;}}
@@ -513,8 +536,10 @@ async function handleFiles(files){
     }catch(e){console.error(e);msgs.push(`${f.name}: ${e.message||'읽지 못했습니다.'}`);}
   }
   progMsg(msgs.join(' / '));
-  if(added>1){const fd=S.drafts.find(d=>d.date);if(fd)S.month=fd.date.slice(0,7);openTab('load');setStatus(`${added}개 날짜를 읽었습니다. [저장 전 확인] 목록에서 눌러 확인하세요.`,6000);}
-  else if(added){S.curD=S.drafts[S.drafts.length-1];openTab('direct');setStatus('작업일보를 채웠습니다. 확인 후 저장하세요.',5000);}else refresh();
+  // 읽은 내용은 바로 저장 (확인 목록에 남겨 두고, 고치면 자동 저장)
+  if(added){const fresh=S.drafts.filter(d=>!d.saved&&d.date);let i=0;for(const d of fresh){progMsg(`저장 중… ${++i}/${fresh.length}`);await storeDraft(d);}progMsg(msgs.join(' / '));}
+  if(added>1){const fd=S.drafts.find(d=>d.date);if(fd)S.month=fd.date.slice(0,7);openTab('load');setStatus(`${added}개 날짜를 읽어 저장했습니다. [확인 목록]에서 노란·빨간 표시를 확인하세요.`,7000);}
+  else if(added){S.curD=S.drafts[S.drafts.length-1];if(S.curD.date)S.month=S.curD.date.slice(0,7);openTab('direct');setStatus('작업일보를 읽어 저장했습니다. 고치면 자동 저장됩니다.',5000);}else refresh();
 }
 
 /* 화면 어디에 PDF를 끌어다 놓아도 작업일보로 불러옴 (잠금 중에는 무시 — 브라우저가 PDF를 열어 앱을 벗어나지 않도록 항상 막음) */
@@ -803,6 +828,7 @@ $('fCfg').onsubmit=async e=>{e.preventDefault();$('dCfg').close();const c={site:
 
 /* 잠글 때 저장 안 한 작성 내용은 암호화해서 임시 보관 → 잠금 해제 후 되살림 */
 Sec.onBeforeLock(async()=>{
+  await flushAllSaves().catch(()=>{});
   if(!S.drafts.length)return;const list=[];
   const seen=new Map();   // 한 파일에서 나온 여러 날짜는 원본을 한 번만 보관
   for(let i=0;i<S.drafts.length;i++){const d=S.drafts[i],o={...d};delete o.fileObj;
