@@ -38,7 +38,7 @@ function clean(r){r=r&&typeof r==='object'?r:{};
   return{id:/^[a-z0-9]{6,40}$/.test(r.id)?r.id:uid(),date:isDate(r.date)?r.date:TODAY,time:/^\d{2}:\d{2}$/.test(r.time)?r.time:'',timeEnd:/^\d{2}:\d{2}$/.test(r.timeEnd)?r.timeEnd:'',
     place:str(r.place,120),title:str(r.title,160),body:str(r.body,30000).replace(/\r\n?/g,'\n'),
     people:(Array.isArray(r.people)?r.people:[]).slice(0,MAXP).map(p=>({org:str(p?.org,40),rank:str(p?.rank,30),name:str(p?.name,30),sig:okSig(p?.sig),sigAt:str(p?.sigAt,30)})),
-    created:str(r.created,30),updated:str(r.updated,30),sentAt:str(r.sentAt,30),recvAt:str(r.recvAt,30),via:r.via==='tablet'?'tablet':'',unread:!!r.unread};}
+    created:str(r.created,30),updated:str(r.updated,30),sentAt:str(r.sentAt,30),recvAt:str(r.recvAt,30),via:r.via==='tablet'?'tablet':'',unread:!!r.unread,endManual:!!r.endManual};}
 const blank=()=>({...clean({id:'preview000'}),date:'',time:''});   // 빈 양식 미리보기
 const strip=r=>{const o={};for(const [k,v] of Object.entries(r))if(k[0]!=='_')o[k]=v;return o;};
 const sigN=r=>r.people.filter(p=>p.sig).length;
@@ -71,9 +71,15 @@ async function persist(r){timers.delete(r.id);if(!M.list[r.id])return;const p=MP
 async function flushAll(){for(const [id,t] of [...timers]){clearTimeout(t);timers.delete(id);const r=M.list[id];if(r)await persist(r);}}
 EXT.onBeforeLock.push(flushAll);
 function saveState(t,cls){const s=$('mtSave');if(s){s.textContent=t;s.className='savestate'+(cls?' '+cls:'');}}
-function touch(r,opt){r.updated=nowIso();queue(r);if(!opt?.noPreview)schedulePreview();}
-function newRec(){const d=new Date(),m=Math.floor(d.getMinutes()/10)*10;
-  const r=clean({id:uid(),date:TODAY,time:`${pad(d.getHours())}:${pad(m)}`,created:nowIso(),updated:nowIso()});M.list[r.id]=r;M.cur=r.id;queue(r,0);return r;}
+/* 끝 시간 = 마지막으로 저장된 시각 (회의 당일만, 직접 적은 경우는 그대로 둠) */
+const hhmm=d=>`${pad(d.getHours())}:${pad(d.getMinutes())}`;
+function stampEnd(r){if(r.endManual||r.date!==iso(new Date()))return;r.timeEnd=hhmm(new Date());const e=$('mtTimeEnd');if(e&&document.activeElement!==e)e.value=r.timeEnd;}
+function touch(r,opt){r.updated=nowIso();if(!opt?.keepEnd)stampEnd(r);queue(r);if(!opt?.noPreview)schedulePreview();}
+const DEFAULT_PLACE='현장사무실';
+function newRec(){const t=hhmm(new Date());   // 시작 = 작성을 시작한 시각
+  const r=clean({id:uid(),date:iso(new Date()),time:t,timeEnd:t,place:DEFAULT_PLACE,created:nowIso(),updated:nowIso()});M.list[r.id]=r;M.cur=r.id;queue(r,0);return r;}
+async function saveNow(r){const was=r.endManual;r.updated=nowIso();stampEnd(r);queue(r,0);await flushAll();schedulePreview();
+  setStatus(`저장했습니다 · ${r.time||''}${r.timeEnd?' ~ '+r.timeEnd:''}`+(was?' (끝 시간은 직접 적은 값 유지)':''),5000);refresh();}
 async function delRec(r){clearTimeout(timers.get(r.id));timers.delete(r.id);
   if(await save(async()=>{if(r._path)await Sec.remove(r._path);},'회의록을 지웠습니다.')){delete M.list[r.id];if(M.cur===r.id)M.cur=null;}openTab('list');}
 
@@ -349,6 +355,7 @@ const MOD={
   badge:()=>Object.values(M.list).filter(r=>r.unread).length||null,
   actions(){const r=curRec();return[
     h('button',{onclick:()=>{newRec();openTab('edit');}},icon('i-plus'),'새 회의록'),
+    r?h('button',{onclick:()=>saveNow(r),title:'지금 저장하고 끝 시간을 지금으로 적습니다 (고칠 때마다 자동 저장도 됩니다)'},icon('i-save'),'저장'):null,
     r?h('button',{onclick:()=>savePdf(r)},icon('i-pdf'),'PDF 저장'):null,
     r&&M.link?h('button',{class:'primary',onclick:()=>sendRec(r)},icon('i-send'),'PC로 보내기'):null].filter(Boolean);},
   tabs:[
@@ -376,8 +383,8 @@ const MOD={
         lock?h('div',{class:'warnbox'},h('span',null,`서명이 ${sigN(r)}개 있어 내용이 잠겨 있어요. 서명 뒤에 내용이 바뀌지 않게 하기 위해서입니다.`),
           (b=>{armed(b,'내용 고치기 (서명 모두 지움)','한 번 더 누르면 서명을 모두 지우고 고칩니다',()=>{r.people.forEach(x=>{x.sig='';x.sigAt='';});touch(r);refresh();});return b;})(h('button',{class:'danger'},'내용 고치기 (서명 모두 지움)'))):null,
         h('div',{class:'fr'},h('label',{class:'f'},'날짜',inp('mtDate','date',{type:'date',onchange:e=>{r.date=e.target.value||TODAY;touch(r);}})),
-          h('div',{class:'fr'},h('label',{class:'f'},'시작',inp('mtTime','time',{type:'time'})),h('label',{class:'f'},'끝 (선택)',inp('mtTimeEnd','timeEnd',{type:'time'})))),
-        h('label',{class:'f'},'장소',inp('mtPlace','place',{maxLength:120,placeholder:'예: 현장사무소 회의실'})),
+          h('div',{class:'fr'},h('label',{class:'f'},'시작',inp('mtTime','time',{type:'time'})),h('label',{class:'f'},r.endManual?'끝 (직접 입력)':'끝 (저장 시각 자동)',inp('mtTimeEnd','timeEnd',{type:'time',oninput:e=>{r.timeEnd=e.target.value;r.endManual=!!e.target.value;touch(r,{keepEnd:true});}})))),
+        h('label',{class:'f'},'장소',inp('mtPlace','place',{maxLength:120,placeholder:DEFAULT_PLACE})),
         h('label',{class:'f'},'제목',inp('mtTitle','title',{maxLength:160,placeholder:'예: 기계설비 주간 공정회의'})),
         h('label',{class:'f'},'회의 내용',h('textarea',{id:'mtBody',value:r.body,disabled:lock,rows:14,maxLength:30000,placeholder:'1. 협의 사항\n 가. ...\n2. 조치 사항\n ...',
           oninput:e=>{r.body=e.target.value;touch(r);const c=$('mtLines');if(c)c.textContent=lineInfo(r);}})),
