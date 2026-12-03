@@ -4,7 +4,7 @@ sec.js·app.js·meeting.js·lib/*.js·forms/ 를 고친 뒤에는 꼭 실행하�
 지문이 맞지 않는 스크립트는 브라우저가 실행하지 않습니다(바꿔치기 방지)."""
 import base64, hashlib, pathlib, re, sys
 root = pathlib.Path(__file__).resolve().parent
-PAGES = ['index.html', 'pdf-editor/index.html']
+PAGES = ['index.html']
 def sri(m):
     src = m.group(1).split('?')[0]
     f = (html.parent / src).resolve()

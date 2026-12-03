@@ -56,13 +56,17 @@ app.js       앱 기능 — 메뉴 모듈·작업일보 판독·집계
 meeting.js   회의록 · 현장 서명 메뉴 (태블릿 작성·서명, PC로 암호화 전달, 양식 PDF)
 forms/       회의록 양식 PDF (meeting-minutes.pdf) — 글자·서명을 이 위에 얹어 PDF를 만듦
 lib/qrcode.js  QR 만들기 (qrcode-generator 1.4.4, MIT) — PC 연결 QR
-lib/         pdf.js 3.11.174(Apache-2.0), pdf-lib 1.17.1(MIT), JSZip 3.10.1(MIT) — 외부 CDN 없이 동작
+lib/         pdf.js 3.11.174(Apache-2.0), pdf-lib 1.17.1(MIT) — 외부 CDN 없이 동작
 lib/ocr/     tesseract.js 5.1.1·core 5.1.1(Apache-2.0), 한글 학습자료 kor 4.0.0_best_int(Apache-2.0) — 스캔본을 올릴 때만 불러옴
-pdf-editor/  PDF 편집기 (마크업·페이지 관리·PDF/JPG/Word 저장) — 홈의 [PDF 편집기] 버튼으로 열림
-build.py     두 화면(index.html, pdf-editor/index.html)의 스크립트 SHA-384 지문 다시 계산
+build.py     index.html 의 스크립트 SHA-384 지문 다시 계산
 ```
 
-**`sec.js`·`app.js`·`meeting.js`·`pdf-editor/editor.js`·`lib/`·`forms/`를 고친 뒤에는 꼭 `python build.py`를 실행**하세요. (필요할 때만 불러오는 `lib/ocr/`·`pdf-lib` 지문은 app.js 안의 `LIB-SRI` 자리에 자동으로 들어갑니다.) 지문이 맞지 않는 스크립트는 브라우저가 실행하지 않습니다.
+**`sec.js`·`app.js`·`meeting.js`·`lib/`·`forms/`를 고친 뒤에는 꼭 `python build.py`를 실행**하세요. (필요할 때만 불러오는 `lib/ocr/`·`pdf-lib` 지문은 app.js 안의 `LIB-SRI` 자리에 자동으로 들어갑니다.) 지문이 맞지 않는 스크립트는 브라우저가 실행하지 않습니다.
+
+## PDF 편집기
+
+홈의 [PDF 편집기] 바로가기는 별도 플랫폼 **PDF-Markup** (https://gjwjddnrm.github.io/PDF-Markup/, 저장소 `gjwjddnrm/PDF-Markup`)을 새 창으로 엽니다. 편집기 수정은 그 저장소에서 하면 모든 현장에 바로 반영됩니다.
+예전에 저장된 바로가기 주소(`…/pdf-editor/`)도 자동으로 새 주소로 연결됩니다.
 
 ## 메뉴 추가하기
 

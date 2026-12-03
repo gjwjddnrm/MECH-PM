@@ -828,9 +828,11 @@ function issueCos(){const s=new Set(S.issues.map(issCo));const known=companyName
 /* ---------- 0. 홈 (현장 한눈에 보기 + 바로가기) ---------- */
 const LINK_ICONS=[['i-link','링크'],['i-fire','소방'],['i-pdf','PDF'],['i-doc','문서'],['i-sheet','표'],['i-people','사람'],['i-chart','차트'],['i-pipe','설비']];
 const LINK_COLORS=['#0b1f86','#c8372d','#f2592a','#1f8a5b','#2f6fb5','#7a3fb0','#b87300','#3b4150'];
-const DEFAULT_LINKS=[{id:'woomi',name:'소방안전관리도 WOOMI',url:'https://gjwjddnrm.github.io/Woomi-EM/',icon:'i-fire',color:'#c8372d'},{id:'pdfedit',name:'PDF 편집기',url:'',icon:'i-pdf',color:'#f2592a'}];
-const BUILTIN={pdfedit:()=>new URL('pdf-editor/',location.href).href};
-const links=()=>(Array.isArray(S.cfg.links)?S.cfg.links:DEFAULT_LINKS).map(l=>!l.url&&BUILTIN[l.id]?{...l,url:BUILTIN[l.id]()}:l);
+const DEFAULT_LINKS=[{id:'woomi',name:'소방안전관리도 WOOMI',url:'https://gjwjddnrm.github.io/Woomi-EM/',icon:'i-fire',color:'#c8372d'},{id:'pdfedit',name:'PDF 편집기',url:'https://gjwjddnrm.github.io/PDF-Markup/',icon:'i-pdf',color:'#f2592a'}];
+/* PDF 편집기는 별도 플랫폼(PDF-Markup)으로 옮김. 예전에 저장된 주소(빈 칸 · …/pdf-editor/)도 새 주소로 연결 */
+const PDF_EDITOR_URL='https://gjwjddnrm.github.io/PDF-Markup/';
+const OLD_PDF_EDITOR=/\/pdf-editor\/?(index\.html)?$/i;
+const links=()=>(Array.isArray(S.cfg.links)?S.cfg.links:DEFAULT_LINKS).map(l=>(l.id==='pdfedit'&&!l.url)||OLD_PDF_EDITOR.test(String(l.url||'').split(/[?#]/)[0])?{...l,url:PDF_EDITOR_URL}:l);
 const safeUrl=u=>{try{const x=new URL(String(u||'').trim());return x.protocol==='https:'||(x.protocol==='http:'&&(/^(localhost|127\.0\.0\.1)$/.test(x.hostname)||x.origin===location.origin))?x.href:'';}catch(e){return '';}};
 function openLink(l){const u=safeUrl(l.url);if(!u){editLink(l);return;}const w=window.open(u,'_blank','noopener,noreferrer');if(w)w.opener=null;}
 let editingLink=null;
