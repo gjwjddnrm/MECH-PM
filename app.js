@@ -40,6 +40,7 @@ async function loadAll(){
   S.issues=(await Sec.readJSON(P.issues))?.items||[];
   S.reports={};for(const p of await Sec.list('작업일보')){const r=await Sec.readJSON(p);if(r&&isDate(r.date))S.reports[r.date]=r;}
   S.daily={};for(const p of await Sec.list('일일기록')){const m=await Sec.readJSON(p);if(m&&m.days)Object.assign(S.daily,m.days);}
+  for(const f of EXT.onLoad)await f();
   // 암호화 전 버전에서 평문으로 저장된 원본 PDF가 있으면 암호화해서 옮김
   for(const r of Object.values(S.reports)){if(r.file&&/\.pdf$/i.test(r.file)){const lg=await Sec.takeLegacyFile(r.file).catch(()=>null);
     if(lg){const np=`원본PDF/${r.date.slice(0,4)}/${r.date}_${uid()}`;await Sec.writeBlob(np,lg.blob);r.fileName=r.fileName||r.file.split('/').pop().replace(/^\d{4}-\d{2}-\d{2}_/,'');r.file=np;await Sec.writeJSON(P.report(r.date),r);await lg.done();}else{r.fileName=r.fileName||r.file.split('/').pop();r.file='';}}}
@@ -66,6 +67,8 @@ new ResizeObserver(()=>fitPapers()).observe(document.getElementById('preview'));
    새 메뉴 = MODULES 에 항목 하나 추가.
    { id, group, label, icon, title, sub, badge(), actions(), tabs:[{id,label,render(pane)}], preview(box) } */
 const MODULES=[];
+/* 따로 된 파일(meeting.js 등)이 메뉴를 더할 때 쓰는 연결 고리 */
+const EXT={onLoad:[],onBeforeLock:[],backup:[],restore:[]};
 
 /* ---------- 1. 작업일보 · 출력 집계 ---------- */
 MODULES.push({
@@ -351,14 +354,16 @@ const LIB_SRI=/*LIB-SRI*/{
   'lib/ocr/tesseract-core-simd-lstm.wasm.js':'sha384-YM1G+zaWYy9VSRP2C101LCgzh7n3Hqb6OEm9qDoZYgCADsni3nnECskC3WialQB7',
   'lib/ocr/tesseract-core-lstm.wasm.js':'sha384-EKWY5JDwphQoyxhvYU7eaCcyQ0EdV6fZK3L2vzfZcv2ichRdNd6pSnyWPNv6fMuR',
   'lib/ocr/kor.traineddata.gz':'sha384-eu5snZFsM5k2sw9qIbInzlwT0ctyneHIJ2+uJlScAs2VRmaudZyp8BOZ3nfUYNVO',
-  'lib/pdf-lib.min.js':'sha384-weMABwrltA6jWR8DDe9Jp5blk+tZQh7ugpCsF3JwSA53WZM9/14PjS5LAJNHNjAI'
+  'lib/pdf-lib.min.js':'sha384-weMABwrltA6jWR8DDe9Jp5blk+tZQh7ugpCsF3JwSA53WZM9/14PjS5LAJNHNjAI',
+  'lib/qrcode.js':'sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k',
+  'forms/meeting-minutes.pdf':'sha384-KkNuJ8duVCpL2TBWOsCvN9HO0ZG3INnrH4Ms08jmzDNbbFO+16TaGhfc4P+5KBTl'
 }/*END-LIB-SRI*/;
 const loadedScripts={};
 function loadScript(src){if(loadedScripts[src])return loadedScripts[src];const sri=LIB_SRI[src];if(!sri)return Promise.reject(new Error(src+' 지문 없음'));
   return loadedScripts[src]=new Promise((res,rej)=>{const s=document.createElement('script');s.src=src+'?v='+encodeURIComponent(sri.slice(7,17));s.integrity=sri;s.crossOrigin='anonymous';
     s.onload=()=>res();s.onerror=()=>{delete loadedScripts[src];rej(new Error('도구를 불러오지 못했습니다 (Ctrl+F5 후 다시 시도): '+src));};document.head.append(s);});}
 async function verifyFile(src){const sri=LIB_SRI[src];const buf=await (await fetch(src,{cache:'no-cache'})).arrayBuffer();
-  const d=btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-384',buf))));if('sha384-'+d!==sri)throw new Error('읽기 도구 파일이 바뀌어 있어 사용을 멈췄습니다: '+src);}
+  const d=btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-384',buf))));if('sha384-'+d!==sri)throw new Error('읽기 도구 파일이 바뀌어 있어 사용을 멈췄습니다: '+src);return buf;}
 async function ocrWorker(){
   await loadScript('lib/ocr/tesseract.min.js');
   for(const f of ['lib/ocr/worker.min.js','lib/ocr/tesseract-core-simd-lstm.wasm.js','lib/ocr/tesseract-core-lstm.wasm.js','lib/ocr/kor.traineddata.gz'])await verifyFile(f);
@@ -795,7 +800,8 @@ $('secChange').onclick=async()=>{
   catch(e){secMsg(e.message,1);}finally{b.disabled=false;clearPw();}};
 $('secExport').onclick=async()=>{
   const b=$('secExport');b.disabled=true;secMsg('암호화하는 중…');
-  try{const ok=await Sec.exportBackup($('secBkPw').value,{cfg:S.cfg,tasks:S.tasks,issues:S.issues,daily:S.daily,reports:S.reports});
+  try{const extra={};for(const f of EXT.backup)Object.assign(extra,await f());
+    const ok=await Sec.exportBackup($('secBkPw').value,{...extra,cfg:S.cfg,tasks:S.tasks,issues:S.issues,daily:S.daily,reports:S.reports});
     ok?secMsg('암호화 백업 파일(.mechbak)을 저장했습니다. 원본 PDF는 들어가지 않으니 저장 폴더도 함께 보관하세요.'):secMsg('비밀번호가 맞지 않아요.',1);}
   catch(e){secMsg(e.message,1);}finally{b.disabled=false;clearPw();}};
 $('secImport').onclick=async()=>{
@@ -816,6 +822,7 @@ async function restoreData(b){
     await Sec.writeJSON(P.report(k),{...r,date:k,files,file:files[0]?.path||''});}
   const months={};for(const [k,v] of Object.entries(b.daily||{}))if(isDate(k))(months[k.slice(0,7)]=months[k.slice(0,7)]||{})[k]=v;
   for(const ym of new Set([...Object.keys(months),...Object.keys(S.daily).map(k=>k.slice(0,7))]))await Sec.writeJSON(P.daily(ym),{month:ym,days:months[ym]||{}});
+  for(const f of EXT.restore)await f(b);
   await loadAll();refresh();
 }
 $('btnChangeDir').onclick=async()=>{try{await Sec.pickFolder();location.reload();}catch(e){if(e.name!=='AbortError')secMsg('폴더를 바꾸지 못했습니다.',1);}};
@@ -828,6 +835,7 @@ $('fCfg').onsubmit=async e=>{e.preventDefault();$('dCfg').close();const c={site:
 
 /* 잠글 때 저장 안 한 작성 내용은 암호화해서 임시 보관 → 잠금 해제 후 되살림 */
 Sec.onBeforeLock(async()=>{
+  for(const f of EXT.onBeforeLock)await f().catch(e=>console.error(e));
   await flushAllSaves().catch(()=>{});
   if(!S.drafts.length)return;const list=[];
   const seen=new Map();   // 한 파일에서 나온 여러 날짜는 원본을 한 번만 보관
@@ -926,5 +934,8 @@ async function boot(){
     await afterFolder();
   }catch(e){gate('folder','저장 폴더를 열지 못했습니다: '+e.message);}
 }
+/* 따로 된 메뉴 파일 등록 (index.html 에서 app.js 보다 먼저 불러옴) */
+const API=Object.freeze({h,icon,$,pad,iso,parse,TODAY,DOW,uid,armed,setStatus,download,Sec,S,MODULES,EXT,save,refresh,openTab,cur,fitPapers,printDoc,loadScript,verifyFile});
+for(const reg of (window.MECH_PLUGINS||[]))try{reg(API);}catch(e){console.error('메뉴를 불러오지 못했습니다',e);}
 refresh();boot();
 })();

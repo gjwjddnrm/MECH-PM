@@ -223,6 +223,60 @@
     return { blob:new Blob([b], { type:"application/pdf" }), done:function(){ return physRemove(physPath); } };
   }
 
+  /* ---------------- 회의록 수신함 ----------------
+     태블릿이 구글 드라이브 등으로 올린 "전달 파일"(이미 PC 공개키로 암호화된 .txt)을 읽는 곳.
+     기본: 저장 폴더 안 "회의록/수신함". 따로 고른 폴더(예: 구글 드라이브 안 폴더)도 쓸 수 있음.
+     이 폴더에서는 .txt 파일 목록·읽기·지우기만 하고, 다른 파일은 건드리지 않음 */
+  var INBOX_KEY = "inboxHandle", inboxDir = null, INBOX_MAX = 20 * 1024 * 1024;
+  function okInboxName(n){ if(typeof n !== "string" || !/^[^\/\\:*?"<>|\u0000-\u001f]{1,200}\.txt$/i.test(n) || /^\./.test(n)) throw new Error("잘못된 파일 이름"); return n; }
+  async function inboxState(){
+    need();
+    if(mode !== "fs") return { kind:"none" };
+    var hd = inboxDir || await IDB.get(INBOX_KEY).catch(function(){ return null; });
+    if(hd){
+      var p = await hd.queryPermission({ mode:"readwrite" }).catch(function(){ return "denied"; });
+      if(p === "granted"){ inboxDir = hd; return { kind:"custom", name:hd.name, ready:true }; }
+      return { kind:"custom", name:hd.name, ready:false };
+    }
+    return { kind:"default", name:"회의록/수신함", ready:true };
+  }
+  async function inboxHandle(){
+    var st = await inboxState(); if(!st.ready) return null;
+    if(st.kind === "custom") return inboxDir;
+    return await (await dir.getDirectoryHandle("회의록", { create:true })).getDirectoryHandle("수신함", { create:true });
+  }
+  async function pickInbox(){
+    need(); if(!hasFS) throw new Error("이 브라우저는 폴더를 고를 수 없어요.");
+    var hd = await window.showDirectoryPicker({ id:"mech-pm-inbox", mode:"readwrite" });
+    if(await hd.requestPermission({ mode:"readwrite" }) !== "granted") throw new Error("denied");
+    await IDB.set(INBOX_KEY, hd); inboxDir = hd;
+  }
+  async function reconnectInbox(){
+    need(); var hd = await IDB.get(INBOX_KEY).catch(function(){ return null; }); if(!hd) return false;
+    if(await hd.requestPermission({ mode:"readwrite" }) !== "granted") return false; inboxDir = hd; return true;
+  }
+  async function resetInbox(){ need(); inboxDir = null; await IDB.del(INBOX_KEY); }
+  async function inboxList(){
+    var d = await inboxHandle(); if(!d) return [];
+    var out = [];
+    for await (var ent of d.entries()){
+      if(ent[1].kind !== "file") continue;
+      try{ okInboxName(ent[0]); }catch(e){ continue; }
+      var f = await ent[1].getFile(); if(f.size > INBOX_MAX) continue;
+      out.push({ name:ent[0], size:f.size, modified:f.lastModified });
+    }
+    return out;
+  }
+  async function inboxRead(name){
+    okInboxName(name); var d = await inboxHandle(); if(!d) return null;
+    try{ var f = await (await d.getFileHandle(name)).getFile(); if(f.size > INBOX_MAX) return null; return await f.text(); }
+    catch(e){ if(e.name === "NotFoundError") return null; throw e; }
+  }
+  async function inboxRemove(name){
+    okInboxName(name); var d = await inboxHandle(); if(!d) return;
+    try{ await d.removeEntry(name); }catch(e){ if(e.name !== "NotFoundError") throw e; }
+  }
+
   /* ---------------- 암호화 백업 ---------------- */
   async function exportBackup(pw, data){
     var r0 = await checkPw(await getMeta(), pw); if(!r0) return false; r0.fill(0);
@@ -292,6 +346,7 @@
     pwProblem: pwProblem, waitSeconds: waitSeconds, minLength: MIN_PW,
     readJSON: readJSON, writeJSON: writeJSON, readBlob: readBlob, writeBlob: writeBlob, remove: remove, list: list, takeLegacyFile: takeLegacyFile,
     exportBackup: exportBackup, importBackup: importBackup,
+    inbox: Object.freeze({ state: inboxState, pick: pickInbox, reconnect: reconnectInbox, reset: resetInbox, list: inboxList, read: inboxRead, remove: inboxRemove }),
     tabReady: tabReady, takeover: takeover,
     idleMinutes: idleMinutes, setIdle: setIdle,
     onBeforeLock: function(fn){ beforeLock = fn; }, onBroken: function(fn){ onBroken = fn; }
