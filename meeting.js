@@ -282,12 +282,19 @@ async function importText(text,got){
   M.list[r.id]=r;return ex?'update':'new';}
 
 /* 받은 회의록 PDF를 PC 폴더에 자동 저장 (드라이브 밖 폴더 권장). 같은 회의록을 다시 받으면 같은 파일을 새 내용으로 덮어씀 */
-const outName=r=>pdfName(r).replace(/\.pdf$/,'')+`_${r.id.slice(-4)}.pdf`;
+/* 파일 이름: 회의록_날짜_제목.pdf — 다른 회의록이나 원래 있던 파일과 겹치면 (2), (3)… 을 붙임 (덮어쓰지 않음) */
+async function outName(r){const base=pdfName(r).replace(/\.pdf$/,'');
+  for(let i=1;i<100;i++){const n=i===1?`${base}.pdf`:`${base} (${i}).pdf`;
+    if(n===r.pdfOut)return n;
+    if(Object.values(M.list).some(x=>x.id!==r.id&&x.pdfOut===n))continue;
+    if(await Sec.pdfOut.exists(n))continue;
+    return n;}
+  return `${base}_${r.id.slice(-4)}.pdf`;}
 const PO={st:null,err:''};
 async function pdfOutState(){try{PO.st=Sec.isOpen()?await Sec.pdfOut.state():null;}catch(e){PO.st=null;}return PO.st;}
 async function autoPdf(list){
   const st=await pdfOutState();if(!st?.ready||!list.length)return 0;let n=0;PO.err='';
-  for(const r of list){try{const name=outName(r);if(!(await Sec.pdfOut.write(name,await buildPdf(r))))continue;
+  for(const r of list){try{const name=await outName(r);if(!(await Sec.pdfOut.write(name,await buildPdf(r))))continue;
       if(r.pdfOut&&r.pdfOut!==name)await Sec.pdfOut.remove(r.pdfOut).catch(()=>{});
       r.pdfOut=name;queue(r,0);n++;}
     catch(e){console.error(e);PO.err=`PDF 자동 저장 실패: ${e.name==='NotAllowedError'?'폴더 권한이 없습니다. [PC 연결]에서 다시 연결하세요.':(e.message||e.name)}`;}}

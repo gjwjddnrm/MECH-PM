@@ -309,6 +309,10 @@
     try{ var fh = await pdfOutDir.getFileHandle(name, { create:true }); var w = await fh.createWritable(); await w.write(blob); await w.close(); return true; }
     finally{ pending--; }
   }
+  async function pdfOutExists(name){
+    okPdfName(name); var st = await pdfOutState(); if(!st.ready) return false;
+    try{ await pdfOutDir.getFileHandle(name); return true; }catch(e){ if(e.name === "NotFoundError") return false; throw e; }
+  }
   async function pdfOutRemove(name){
     okPdfName(name); var st = await pdfOutState(); if(!st.ready) return;
     try{ await pdfOutDir.removeEntry(name); }catch(e){ if(e.name !== "NotFoundError") throw e; }
@@ -384,7 +388,7 @@
     readJSON: readJSON, writeJSON: writeJSON, readBlob: readBlob, writeBlob: writeBlob, remove: remove, list: list, takeLegacyFile: takeLegacyFile,
     exportBackup: exportBackup, importBackup: importBackup,
     inbox: Object.freeze({ state: inboxState, pick: pickInbox, reconnect: reconnectInbox, reset: resetInbox, list: inboxList, read: inboxRead, remove: inboxRemove }),
-    pdfOut: Object.freeze({ state: pdfOutState, pick: pickPdfOut, reconnect: reconnectPdfOut, reset: resetPdfOut, write: pdfOutWrite, remove: pdfOutRemove }),
+    pdfOut: Object.freeze({ state: pdfOutState, pick: pickPdfOut, reconnect: reconnectPdfOut, reset: resetPdfOut, write: pdfOutWrite, remove: pdfOutRemove, exists: pdfOutExists }),
     tabReady: tabReady, takeover: takeover,
     idleMinutes: idleMinutes, setIdle: setIdle,
     onBeforeLock: function(fn){ beforeLock = fn; }, onBroken: function(fn){ onBroken = fn; }
