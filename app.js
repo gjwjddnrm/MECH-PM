@@ -842,7 +842,7 @@ function tickClock(){const c=$('homeClock');if(!c)return;const o={};for(const x 
 }
 setInterval(tickClock,1000);
 
-const PLANNED=[{group:'서류',label:'자재 반입 관리'},{group:'서류',label:'검측 · 시험 기록'}];
+const PLANNED=[];   // 준비 중 메뉴 없음 (자재 반입 · 검측 시험은 쓰지 않음)
 
 /* ======================= 화면 ======================= */
 const cur=()=>MODULES.find(m=>'#'+m.id===location.hash)||MODULES.find(m=>m.id==='home');
