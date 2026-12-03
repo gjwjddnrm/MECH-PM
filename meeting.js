@@ -38,7 +38,7 @@ function clean(r){r=r&&typeof r==='object'?r:{};
   return{id:/^[a-z0-9]{6,40}$/.test(r.id)?r.id:uid(),date:isDate(r.date)?r.date:TODAY,time:/^\d{2}:\d{2}$/.test(r.time)?r.time:'',timeEnd:/^\d{2}:\d{2}$/.test(r.timeEnd)?r.timeEnd:'',
     place:str(r.place,120),title:str(r.title,160),body:str(r.body,30000).replace(/\r\n?/g,'\n'),
     people:(Array.isArray(r.people)?r.people:[]).slice(0,MAXP).map(p=>({org:str(p?.org,40),rank:str(p?.rank,30),name:str(p?.name,30),sig:okSig(p?.sig),sigAt:str(p?.sigAt,30)})),
-    created:str(r.created,30),updated:str(r.updated,30),sentAt:str(r.sentAt,30),recvAt:str(r.recvAt,30),via:r.via==='tablet'?'tablet':'',unread:!!r.unread,endManual:!!r.endManual};}
+    created:str(r.created,30),updated:str(r.updated,30),sentAt:str(r.sentAt,30),recvAt:str(r.recvAt,30),via:r.via==='tablet'?'tablet':'',unread:!!r.unread,endManual:!!r.endManual,pdfOut:str(r.pdfOut,220)};}
 const blank=()=>({...clean({id:'preview000'}),date:'',time:''});   // 빈 양식 미리보기
 const strip=r=>{const o={};for(const [k,v] of Object.entries(r))if(k[0]!=='_')o[k]=v;return o;};
 const sigN=r=>r.people.filter(p=>p.sig).length;
@@ -274,11 +274,24 @@ async function openFrom(text){
   if(pl?.app!=='mech-pm'||pl?.kind!=='meeting'||typeof pl.rec!=='object')throw new Error('회의록 전달 파일이 아니에요.');
   return pl;}
 /* 받은 파일 하나 가져오기 → 'new' | 'update' | 'old' */
-async function importText(text){
+async function importText(text,got){
   const pl=await openFrom(text);const r=clean(pl.rec);r.sentAt=str(pl.sentAt,30);r.recvAt=nowIso();r.via='tablet';r.unread=true;
-  const ex=M.list[r.id];if(ex&&ex.via==='tablet'&&(ex.sentAt||'')>=r.sentAt)return 'old';
+  const ex=M.list[r.id];r.pdfOut=ex?.pdfOut||'';if(ex&&ex.via==='tablet'&&(ex.sentAt||'')>=r.sentAt)return 'old';
+  if(got)got.push(r);
   const p=MP.rec(r);await Sec.writeJSON(p,strip(r));if(ex?._path&&ex._path!==p)await Sec.remove(ex._path);r._path=p;
   M.list[r.id]=r;return ex?'update':'new';}
+
+/* 받은 회의록 PDF를 PC 폴더에 자동 저장 (드라이브 밖 폴더 권장). 같은 회의록을 다시 받으면 같은 파일을 새 내용으로 덮어씀 */
+const outName=r=>pdfName(r).replace(/\.pdf$/,'')+`_${r.id.slice(-4)}.pdf`;
+const PO={st:null,err:''};
+async function pdfOutState(){try{PO.st=Sec.isOpen()?await Sec.pdfOut.state():null;}catch(e){PO.st=null;}return PO.st;}
+async function autoPdf(list){
+  const st=await pdfOutState();if(!st?.ready||!list.length)return 0;let n=0;PO.err='';
+  for(const r of list){try{const name=outName(r);if(!(await Sec.pdfOut.write(name,await buildPdf(r))))continue;
+      if(r.pdfOut&&r.pdfOut!==name)await Sec.pdfOut.remove(r.pdfOut).catch(()=>{});
+      r.pdfOut=name;queue(r,0);n++;}
+    catch(e){console.error(e);PO.err=`PDF 자동 저장 실패: ${e.name==='NotAllowedError'?'폴더 권한이 없습니다. [PC 연결]에서 다시 연결하세요.':(e.message||e.name)}`;}}
+  await flushAll();return n;}
 
 /* 태블릿 → PC 로 보내기 : 안드로이드 공유 창(구글 드라이브 선택) / 공유가 안 되면 파일로 내려받기 */
 async function sendRec(r){
@@ -297,29 +310,31 @@ async function sendRec(r){
 /* PC : 수신함 지켜보기 */
 async function scanInbox(manual){
   const ib=M.inbox;if(ib.busy||!Sec.isOpen()||Sec.mode()!=='fs'||!M.recvKey)return;
-  ib.busy=true;let got=0,errs=[];const before=(ib.err||'')+'|'+(ib.st?.ready??'')+'|'+(ib.st?.name||'');
+  ib.busy=true;let got=0,errs=[];const fresh=[];const before=(ib.err||'')+'|'+(ib.st?.ready??'')+'|'+(ib.st?.name||'');
   try{ib.st=await Sec.inbox.state();ib.err='';
     if(ib.st.ready){
       for(const f of await Sec.inbox.list()){const tag=f.name+'|'+f.modified;if(ib.bad.has(tag)&&!manual)continue;
         try{const t=await Sec.inbox.read(f.name);if(t==null)continue;
           if(!t.startsWith(MAGIC)){ib.bad.add(tag);continue;}
-          const res=await importText(t);if(res!=='old')got++;
+          const res=await importText(t,fresh);if(res!=='old')got++;
           await Sec.inbox.remove(f.name);ib.bad.delete(tag);}
         catch(e){ib.bad.add(tag);errs.push(`${f.name}: ${e.message}`);}}}
     ib.at=Date.now();}
   catch(e){console.error(e);ib.err=e.name==='NotAllowedError'?'수신 폴더 권한이 없습니다. [PC 연결] 탭에서 다시 연결하세요.':(e.message||e.name);}
   finally{ib.busy=false;}
   if(errs.length)ib.err=errs.slice(0,3).join(' / ');
-  if(got){ib.got+=got;setStatus(`📥 태블릿에서 회의록 ${got}건을 받았습니다.`,8000);}
+  if(got){ib.got+=got;setStatus(`📥 태블릿에서 회의록 ${got}건을 받았습니다.`,8000);
+    const n=await autoPdf(fresh);if(n)setStatus(`📥 태블릿에서 회의록 ${got}건을 받아 PDF로 저장했습니다 (폴더 "${PO.st.name}").`,10000);else if(PO.err)setStatus(PO.err,10000);}
   const changed=before!==(ib.err||'')+'|'+(ib.st?.ready??'')+'|'+(ib.st?.name||'');
   if(got||manual||(changed&&cur().id==='meeting'))refreshSoft();}
 setInterval(()=>scanInbox(),15000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)scanInbox();});
 /* 입력 중인 칸이 있으면 화면 전체를 다시 그리지 않음 (글자가 끊기지 않게) */
 function refreshSoft(){const a=document.activeElement;if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&$('panes')?.contains(a)&&cur().id==='meeting')return;refresh();}
-async function importFiles(files){let n=0;const errs=[];
-  for(const f of files){try{if(f.size>20*1024*1024)throw new Error('파일이 너무 큽니다.');const res=await importText(await f.text());if(res!=='old')n++;}catch(e){errs.push(`${f.name}: ${e.message}`);}}
-  setStatus(n?`회의록 ${n}건을 가져왔습니다.`+(errs.length?' / '+errs.join(' / '):''):(errs.join(' / ')||'새 회의록이 없습니다.'),8000);refresh();}
+async function importFiles(files){let n=0;const errs=[],fresh=[];
+  for(const f of files){try{if(f.size>20*1024*1024)throw new Error('파일이 너무 큽니다.');const res=await importText(await f.text(),fresh);if(res!=='old')n++;}catch(e){errs.push(`${f.name}: ${e.message}`);}}
+  const k=await autoPdf(fresh);
+  setStatus(n?`회의록 ${n}건을 가져왔습니다.`+(k?` PDF ${k}건을 "${PO.st.name}" 폴더에 저장했습니다.`:'')+(errs.length?' / '+errs.join(' / '):''):(errs.join(' / ')||'새 회의록이 없습니다.'),8000);refresh();}
 
 /* QR 그리기 · 찍기 */
 async function qrCanvas(text){await loadScript('lib/qrcode.js');const q=window.qrcode(0,'M');q.addData(text);q.make();
@@ -367,7 +382,7 @@ const MOD={
       for(const r of rows){const [lab,cls]=stateChip(r);
         list.append(h('li',{class:r.id===M.cur?'on':'',style:'grid-template-columns:1fr auto'},
           h('div',{class:'m',onclick:()=>openRec(r)},h('b',null,h('span',{class:'num',text:`${r.date}${r.time?' '+r.time:''} `}),r.title||'(제목 없음)'),
-            h('span',{text:[r.place,`참석 ${r.people.length}명 · 서명 ${sigN(r)}`,r.via==='tablet'&&r.recvAt?`받은 때 ${r.recvAt.slice(5,16).replace('T',' ')}`:''].filter(Boolean).join(' · ')})),
+            h('span',{text:[r.place,`참석 ${r.people.length}명 · 서명 ${sigN(r)}`,r.via==='tablet'&&r.recvAt?`받은 때 ${r.recvAt.slice(5,16).replace('T',' ')}`:'',r.pdfOut?'PDF 자동 저장됨':''].filter(Boolean).join(' · ')})),
           h('div',{style:'display:grid;gap:4px;justify-items:end'},h('span',{class:'chip '+cls,text:lab}),h('button',{class:'ghost',onclick:()=>savePdf(r)},'PDF'))));}
       p.append(h('div',{class:'card'},h('h3',null,h('span',null,`회의록 ( ${all.length} 건 )`),h('button',{class:'primary',onclick:()=>{newRec();openTab('edit');}},'새 회의록')),
         all.length?h('input',{type:'search',id:'mtQ',placeholder:'제목 · 장소 · 업체 · 이름 찾기',value:M.q,oninput:e=>{M.q=e.target.value;refresh();}}):null,
@@ -428,6 +443,22 @@ function peopleCard(r){
         for(const x of prev){if(r.people.length>=MAXP)break;if(!have.has(x.org+'|'+x.name))r.people.push({org:x.org,rank:x.rank,name:x.name,sig:'',sigAt:''});}touch(r);refresh();}},'지난 회의 명단 불러오기')),
     h('button',{class:'primary block',onclick:()=>openTab('sign')},'현장 서명 받기 ›'),
     h('div',{class:'hint',text:`양식 순서대로 왼쪽 칸 1~6번, 오른쪽 칸 7~12번에 들어갑니다. 서명한 줄은 잠기고, 서명을 누르면 지울 수 있어요.`}));}
+function pdfOutBox(){
+  const box=h('div',{class:'sec-sec'},h('h4',null,'PDF 자동 저장 폴더 (내 컴퓨터)'),h('div',{class:'empty',text:'확인 중…'}));
+  const redo=async fn=>{try{await fn();}catch(e){if(e.name!=='AbortError')setStatus('폴더를 연결하지 못했습니다: '+(e.message||e.name),5000);}refresh();};
+  (async()=>{const st=await pdfOutState();const kids=[h('h4',null,'PDF 자동 저장 폴더 (내 컴퓨터)')];
+    if(!st||st.kind==='unset'){kids.push(h('div',{class:'hint',text:'태블릿에서 회의록을 받는 순간 PDF를 이 폴더에 자동으로 저장합니다. 구글 드라이브 밖의 PC 폴더(예: D:\\을지로 10지구\\15.회의록)를 고르세요. 이 PDF는 잠기지 않은 일반 파일입니다.'}),
+        h('button',{class:'primary',onclick:()=>redo(()=>Sec.pdfOut.pick())},'PDF 저장 폴더 고르기'));}
+    else{kids.push(h('div',{class:st.ready?'hint':'warnbox',text:st.ready?`받은 회의록 PDF를 "${st.name}" 폴더에 자동 저장합니다.`:`PDF 저장 폴더 "${st.name}" 연결이 끊겼어요. 아래 버튼으로 다시 연결하세요.`}),
+        !st.ready?h('button',{class:'primary',onclick:()=>redo(()=>Sec.pdfOut.reconnect())},`"${st.name}" 다시 연결`):null,
+        h('div',{class:'row2'},h('button',{onclick:()=>redo(()=>Sec.pdfOut.pick())},'다른 폴더 고르기'),
+          (b=>{armed(b,'자동 저장 끄기','한 번 더 누르면 끕니다',()=>redo(()=>Sec.pdfOut.reset()));return b;})(h('button',{class:'ghost'},'자동 저장 끄기'))),
+        st.ready?h('button',{onclick:async e=>{const b=e.currentTarget;b.disabled=true;b.textContent='PDF 만드는 중…';
+          const list=Object.values(M.list).filter(r=>r.via==='tablet'&&!r.pdfOut);const n=await autoPdf(list);
+          setStatus(PO.err||(list.length?`PDF ${n}건을 "${st.name}" 폴더에 저장했습니다.`:'아직 PDF로 저장 안 된 받은 회의록이 없습니다.'),6000);refresh();}},'이미 받은 회의록도 PDF로 저장'):null);}
+    if(PO.err)kids.push(h('div',{class:'warnbox',text:PO.err}));
+    box.replaceChildren(...kids.filter(Boolean));})();
+  return box;}
 function linkPane(p){
   const fs=Sec.mode()==='fs';
   // 받는 쪽 (PC)
@@ -453,6 +484,7 @@ function linkPane(p){
         ib.err?h('div',{class:'warnbox',text:ib.err}):null);
       recv.append(box);}
     const imp=h('input',{type:'file',accept:'.txt,text/plain',multiple:true,hidden:true,onchange:e=>{const fs2=[...e.target.files];e.target.value='';if(fs2.length)importFiles(fs2);}});
+    if(Sec.hasFS)recv.append(pdfOutBox());
     recv.append(imp,h('button',{onclick:()=>imp.click()},'전달 파일 직접 가져오기 (.txt)'));
     const re=h('button',{class:'ghost'},'받기 열쇠 새로 만들기');armed(re,'받기 열쇠 새로 만들기','한 번 더 누르면 새 열쇠 — 태블릿을 다시 연결해야 합니다',makeRecvKey);recv.append(re);}
   // 보내는 쪽 (태블릿)

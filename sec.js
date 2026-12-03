@@ -277,6 +277,42 @@
     try{ await d.removeEntry(name); }catch(e){ if(e.name !== "NotFoundError") throw e; }
   }
 
+  /* ---------------- PDF 자동 저장 폴더 ----------------
+     받은 회의록의 PDF를 사용자가 고른 PC 폴더에 "암호화하지 않은 PDF"로 저장 (사용자가 직접 고른 곳에만).
+     이 폴더에서는 .pdf 파일 쓰기·지우기만 함 */
+  var PDFOUT_KEY = "pdfOutHandle", pdfOutDir = null;
+  function okPdfName(n){ if(typeof n !== "string" || !/^[^\/\\:*?"<>|\u0000-\u001f]{1,200}\.pdf$/i.test(n) || /^\./.test(n)) throw new Error("잘못된 파일 이름"); return n; }
+  async function pdfOutState(){
+    need();
+    if(!hasFS) return { kind:"none" };
+    var hd = pdfOutDir || await IDB.get(PDFOUT_KEY).catch(function(){ return null; });
+    if(!hd) return { kind:"unset" };
+    var p = await hd.queryPermission({ mode:"readwrite" }).catch(function(){ return "denied"; });
+    if(p === "granted"){ pdfOutDir = hd; return { kind:"set", name:hd.name, ready:true }; }
+    return { kind:"set", name:hd.name, ready:false };
+  }
+  async function pickPdfOut(){
+    need(); if(!hasFS) throw new Error("이 브라우저는 폴더를 고를 수 없어요.");
+    var hd = await window.showDirectoryPicker({ id:"mech-pm-pdfout", mode:"readwrite", startIn:"documents" });
+    if(await hd.requestPermission({ mode:"readwrite" }) !== "granted") throw new Error("denied");
+    await IDB.set(PDFOUT_KEY, hd); pdfOutDir = hd;
+  }
+  async function reconnectPdfOut(){
+    need(); var hd = await IDB.get(PDFOUT_KEY).catch(function(){ return null; }); if(!hd) return false;
+    if(await hd.requestPermission({ mode:"readwrite" }) !== "granted") return false; pdfOutDir = hd; return true;
+  }
+  async function resetPdfOut(){ need(); pdfOutDir = null; await IDB.del(PDFOUT_KEY); }
+  async function pdfOutWrite(name, blob){
+    okPdfName(name); var st = await pdfOutState(); if(!st.ready) return false;
+    pending++;
+    try{ var fh = await pdfOutDir.getFileHandle(name, { create:true }); var w = await fh.createWritable(); await w.write(blob); await w.close(); return true; }
+    finally{ pending--; }
+  }
+  async function pdfOutRemove(name){
+    okPdfName(name); var st = await pdfOutState(); if(!st.ready) return;
+    try{ await pdfOutDir.removeEntry(name); }catch(e){ if(e.name !== "NotFoundError") throw e; }
+  }
+
   /* ---------------- 암호화 백업 ---------------- */
   async function exportBackup(pw, data){
     var r0 = await checkPw(await getMeta(), pw); if(!r0) return false; r0.fill(0);
@@ -347,6 +383,7 @@
     readJSON: readJSON, writeJSON: writeJSON, readBlob: readBlob, writeBlob: writeBlob, remove: remove, list: list, takeLegacyFile: takeLegacyFile,
     exportBackup: exportBackup, importBackup: importBackup,
     inbox: Object.freeze({ state: inboxState, pick: pickInbox, reconnect: reconnectInbox, reset: resetInbox, list: inboxList, read: inboxRead, remove: inboxRemove }),
+    pdfOut: Object.freeze({ state: pdfOutState, pick: pickPdfOut, reconnect: reconnectPdfOut, reset: resetPdfOut, write: pdfOutWrite, remove: pdfOutRemove }),
     tabReady: tabReady, takeover: takeover,
     idleMinutes: idleMinutes, setIdle: setIdle,
     onBeforeLock: function(fn){ beforeLock = fn; }, onBroken: function(fn){ onBroken = fn; }
