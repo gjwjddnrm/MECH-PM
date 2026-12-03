@@ -81,7 +81,7 @@ function newRec(){const t=hhmm(new Date());   // 시작 = 작성을 시작한 �
 async function saveNow(r){const was=r.endManual;r.updated=nowIso();stampEnd(r);queue(r,0);await flushAll();schedulePreview();
   setStatus(`저장했습니다 · ${r.time||''}${r.timeEnd?' ~ '+r.timeEnd:''}`+(was?' (끝 시간은 직접 적은 값 유지)':''),5000);refresh();}
 async function delRec(r){clearTimeout(timers.get(r.id));timers.delete(r.id);
-  if(await save(async()=>{if(r._path)await Sec.remove(r._path);},'회의록을 지웠습니다.')){delete M.list[r.id];if(M.cur===r.id)M.cur=null;}openTab('list');}
+  if(await save(async()=>{if(r._path)await Sec.remove(r._path);},r.pdfOut?`회의록을 지웠습니다. (PDF 폴더의 "${r.pdfOut}" 파일은 그대로 둡니다)`:'회의록을 지웠습니다.')){delete M.list[r.id];if(M.cur===r.id)M.cur=null;}openTab('list');}
 
 /* 백업(.mechbak)에도 회의록·연결 열쇠를 함께 넣고, 복원 때 되살림 */
 EXT.backup.push(async()=>{await flushAll();return{meetings:Object.values(M.list).map(strip),meetRecv:M.recv||null,meetLink:M.link||null};});
@@ -390,7 +390,9 @@ const MOD={
         list.append(h('li',{class:r.id===M.cur?'on':'',style:'grid-template-columns:1fr auto'},
           h('div',{class:'m',onclick:()=>openRec(r)},h('b',null,h('span',{class:'num',text:`${r.date}${r.time?' '+r.time:''} `}),r.title||'(제목 없음)'),
             h('span',{text:[r.place,`참석 ${r.people.length}명 · 서명 ${sigN(r)}`,r.via==='tablet'&&r.recvAt?`받은 때 ${r.recvAt.slice(5,16).replace('T',' ')}`:'',r.pdfOut?'PDF 자동 저장됨':''].filter(Boolean).join(' · ')})),
-          h('div',{style:'display:grid;gap:4px;justify-items:end'},h('span',{class:'chip '+cls,text:lab}),h('button',{class:'ghost',onclick:()=>savePdf(r)},'PDF'))));}
+          h('div',{style:'display:grid;gap:4px;justify-items:end'},h('span',{class:'chip '+cls,text:lab}),
+            h('div',{style:'display:flex;gap:2px'},h('button',{class:'ghost',onclick:()=>savePdf(r)},'PDF'),
+              (b=>{armed(b,'삭제','정말 삭제?',()=>delRec(r));return b;})(h('button',{class:'ghost danger',title:'두 번 누르면 삭제합니다'},'삭제'))))));}
       p.append(h('div',{class:'card'},h('h3',null,h('span',null,`회의록 ( ${all.length} 건 )`),h('button',{class:'primary',onclick:()=>{newRec();openTab('edit');}},'새 회의록')),
         all.length?h('input',{type:'search',id:'mtQ',placeholder:'제목 · 장소 · 업체 · 이름 찾기',value:M.q,oninput:e=>{M.q=e.target.value;refresh();}}):null,
         rows.length?list:h('div',{class:'empty',text:all.length?'찾는 회의록이 없습니다.':'아직 회의록이 없어요. [새 회의록]으로 시작하세요.'})));
