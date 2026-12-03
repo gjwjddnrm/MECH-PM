@@ -137,36 +137,36 @@ MODULES.push({
         h('select',{onchange:e=>{S.pf=e.target.value;renderPreviewOnly();}},h('option',{value:'',text:'전체 공정'}),...pnames.slice().sort().map(p=>h('option',{value:p,text:p,selected:p===S.pf}))),
         h('select',{onchange:e=>{S.sortBy=e.target.value;renderPreviewOnly();}},...[['proc','공정순'],['days','출력일 많은 순'],['name','이름순']].map(([v,t])=>h('option',{value:v,text:t,selected:v===S.sortBy}))))));
     const p1=h('div',{class:'paper'});
-    p1.append(docTitle('기계-1','월간 협력업체별 출력 현황표',`${ym.replace('-','년 ')}월`),siteTable('집계 월',ym));
-    p1.append(h('table',{class:'form'},h('tbody',null,h('tr',null,
-      h('th',{text:'연인원'}),h('td',{class:'r num',text:fmt(tot)+' 명'}),h('th',{text:'총 공수'}),h('td',{class:'r num',text:fmt(totG)}),
-      h('th',{text:'출력 일수'}),h('td',{class:'r num',text:inMonth.length+' 일'}),h('th',{text:'일평균'}),h('td',{class:'r num',text:(inMonth.length?fmt(Math.round(tot/inMonth.length*10)/10):0)+' 명'}),
-      h('th',{text:'실명 인원'}),h('td',{class:'r num',text:Object.keys(people).length+' 명'})))));
-    // 업체별 하루 인원 한 칸(업체 2곳 이상이면 합계), 출력 인원 이름, 아래 업체별 요약(월계 · 계획 · 누계 · 투입률)
+    // 기계-1: 꼭 필요한 것만 — 업체별 이달 투입·계획 대비·누계·투입률, 그리고 사람이 나온 날만 일자별로
+    const c0=S.cfg;p1.append(docTitle('기계-1','월간 협력업체별 출력 현황표',`${ym.replace('-','년 ')}월`),
+      h('div',{class:'m1info'},h('span',null,h('b',{text:'현장 '}),c0.site||'-'),h('span',null,h('b',{text:'공기 '}),(c0.start&&c0.end)?`${c0.start} ~ ${c0.end}`:'-'),
+        h('span',null,h('b',{text:'출력 '}),`${inMonth.length}일 · 연인원 ${fmt(tot)}명 · 실명 ${Object.keys(people).length}명 · 일평균 ${inMonth.length?fmt(Math.round(tot/inMonth.length*10)/10):0}명`)));
     const act=monthActual(ym),prevT={};
     for(const [k,r] of Object.entries(S.reports))if(k<dates[0])for(const e of r.entries||[]){const c=coOf(e);prevT[c]=(prevT[c]||0)+(Number(e.count)||1);}
     const cn=orderKeys([...Object.keys(act),...procList().map(pKey).filter(k=>planMonth(k,ym))]);
-    if(cn.length){const multi=cn.length>1,t=h('table',{class:'form mon'});
-      t.append(h('thead',null,h('tr',null,h('th',{class:'d',text:'일'}),h('th',{class:'w',text:'요일'}),...cn.map(c=>h('th',{class:'c',text:keyLabel(c)})),multi?h('th',{class:'c t',text:'합계'}):null,h('th',{class:'nm',text:'출력 인원'}))));
-      const tb=h('tbody');
-      for(const k of dates){const dw=parse(k).getDay(),r=S.reports[k];let dayT=0;
-        const cells=cn.map(c=>{const v=act[c]?.byDay[k]||0;dayT+=v;return h('td',{class:'num',text:v||''});});
-        const names=r?[...new Set((r.entries||[]).map(e=>(e.name||'').trim()).filter(Boolean))]:[];
-        tb.append(h('tr',{class:(dw===0||dw===6?'we':'')+(k===TODAY?' today':'')},h('td',{class:'d num',text:Number(k.slice(8))}),h('td',{class:'w',text:DOW[dw]}),...cells,
-          multi?h('td',{class:'t num',text:dayT||''}):null,h('td',{class:'nm',title:names.join(', '),text:names.length>3?`${names.slice(0,3).join(' · ')} 외 ${names.length-3}명`:names.join(' · ')})));}
-      t.append(tb,h('tfoot',null,h('tr',{class:'sum'},h('td',{colspan:2,text:'월 계'}),...cn.map(c=>h('td',{class:'num',text:fmt(act[c]?.sum||0)})),multi?h('td',{class:'t num',text:fmt(tot)}):null,h('td',{class:'nm'}))));
-      p1.append(t);
-      // 업체별 요약
+    if(cn.length){const multi=cn.length>1;
+      // 1) 업체별 요약
       const st=h('table',{class:'form msum'});const pc=(a,b)=>b?`${Math.round(a/b*1000)/10}%`:'-';
-      st.append(h('thead',null,h('tr',null,...['협력업체','월계','월 계획','계획 대비','전월까지','누계','총 예상','투입률'].map(x=>h('th',{text:x})))));
-      const sb=h('tbody');const T={m:0,pl:0,pv:0,cum:0,tp:0};
-      for(const c of cn){const m=act[c]?.sum||0,pl=planMonth(c,ym),pv=prevT[c]||0,cum=pv+m,tp=planTotal(c),over=pl&&m>pl;
-        T.m+=m;T.pl+=pl;T.pv+=pv;T.cum+=cum;T.tp+=tp;
+      st.append(h('thead',null,h('tr',null,...['협력업체','이달 투입','이달 계획','계획 대비','누계','총 예상','투입률'].map(x=>h('th',{text:x})))));
+      const sb=h('tbody');const T={m:0,pl:0,cum:0,tp:0};
+      for(const c of cn){const m=act[c]?.sum||0,pl=planMonth(c,ym),cum=(prevT[c]||0)+m,tp=planTotal(c),over=pl&&m>pl;
+        T.m+=m;T.pl+=pl;T.cum+=cum;T.tp+=tp;
         sb.append(h('tr',null,h('td',{class:'l',text:keyLabel(c)}),h('td',{class:'num',text:fmt(m)}),h('td',{class:'num',text:pl?fmt(pl):'-'}),
-          h('td',{class:'num'+(over?' over':''),text:(over?'⚠ ':'')+pc(m,pl)}),h('td',{class:'num',text:fmt(pv)}),h('td',{class:'num',text:fmt(cum)}),h('td',{class:'num',text:tp?fmt(tp):'-'}),h('td',{class:'num',text:pc(cum,tp)})));}
+          h('td',{class:'num'+(over?' over':''),text:(over?'⚠ ':'')+pc(m,pl)}),h('td',{class:'num',text:fmt(cum)}),h('td',{class:'num',text:tp?fmt(tp):'-'}),h('td',{class:'num',text:pc(cum,tp)})));}
       if(multi)sb.append(h('tr',{class:'sum'},h('td',{class:'l',text:'합 계'}),h('td',{class:'num',text:fmt(T.m)}),h('td',{class:'num',text:T.pl?fmt(T.pl):'-'}),h('td',{class:'num'+(T.pl&&T.m>T.pl?' over':''),text:pc(T.m,T.pl)}),
-        h('td',{class:'num',text:fmt(T.pv)}),h('td',{class:'num',text:fmt(T.cum)}),h('td',{class:'num',text:T.tp?fmt(T.tp):'-'}),h('td',{class:'num',text:pc(T.cum,T.tp)})));
-      st.append(sb);p1.append(st,h('div',{class:'p-note',text:'단위: 명 (= M/D, 인원×일). 월 계획 · 총 예상은 [공정 · 협력업체 · 투입 계획]에서 입력한 값입니다.'}));}
+        h('td',{class:'num',text:fmt(T.cum)}),h('td',{class:'num',text:T.tp?fmt(T.tp):'-'}),h('td',{class:'num',text:pc(T.cum,T.tp)})));
+      st.append(sb);p1.append(h('div',{class:'m1h',text:'협력업체별 투입 현황'}),st);
+      // 2) 일자별 — 출력이 있는 날만
+      if(inMonth.length){const t=h('table',{class:'form mon m1d'});
+        t.append(h('thead',null,h('tr',null,h('th',{class:'dd',text:'일자'}),...cn.map(c=>h('th',{class:'c',text:multi?keyLabel(c):'인원'})),multi?h('th',{class:'c t',text:'계'}):null,h('th',{class:'nm',text:'출력 인원'}))));
+        const tb=h('tbody');
+        for(const k of inMonth){const dw=parse(k).getDay(),r=S.reports[k];let dayT=0;
+          const cells=cn.map(c=>{const v=act[c]?.byDay[k]||0;dayT+=v;return h('td',{class:'num',text:v||''});});
+          const names=[...new Set((r.entries||[]).map(e=>(e.name||'').trim()).filter(Boolean))];
+          tb.append(h('tr',{class:(dw===0||dw===6?'we':'')},h('td',{class:'dd num',text:`${Number(k.slice(5,7))}/${Number(k.slice(8))} (${DOW[dw]})`}),...cells,
+            multi?h('td',{class:'t num',text:dayT||''}):null,h('td',{class:'nm',text:names.join(', ')})));}
+        t.append(tb);p1.append(h('div',{class:'m1h',text:`일자별 출력 (출력이 있는 ${inMonth.length}일)`}),t);}
+      p1.append(h('div',{class:'p-note',text:'단위: 명 (1인 1일 = 1공수). 이달 계획 · 총 예상은 [공정 · 협력업체 · 투입 계획]에서 입력한 값입니다.'}));}
     else p1.append(h('div',{class:'p-empty',text:'이 달에 저장된 작업일보가 없습니다. 왼쪽에서 작업일보 PDF를 불러와 주세요.'}));
     p1.append(signBox());box.append(h('div',{class:'paper-wrap'},p1));
     const main=P=>Object.entries(P.procs).sort((a,b)=>b[1]-a[1])[0][0];
