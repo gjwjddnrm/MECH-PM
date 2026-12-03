@@ -155,6 +155,9 @@ table.cal th.today{background:var(--form-navy);color:#fff}
 
 /* 시작 화면 (폴더 연결) */
 .gate{position:fixed;inset:0;background:var(--chrome);color:var(--chrome-ink);display:grid;place-items:center;padding:20px;z-index:50}
+.gate .gload{font-size:15px;color:var(--chrome-ink)}
+.gate .gfail{display:grid;gap:10px;opacity:0;animation:gshow .3s 6s forwards}
+@keyframes gshow{to{opacity:1}}
 .gate .box{max-width:520px;width:100%;display:grid;gap:16px}
 .gate h2{margin:0;font-size:24px}
 .gate p{margin:0;color:var(--chrome-mute)}
@@ -319,7 +322,10 @@ form.dlg h3{margin:0;font-size:17px}
 </div>
 
 <!-- 잠금 화면 (폴더 연결 · 처음 설정 · 잠금 해제) — 내용은 app.js가 채움 -->
-<div class="gate" id="gate"><div class="box" id="gateBox"></div></div>
+<div class="gate" id="gate"><div class="box" id="gateBox">
+  <p class="gload">불러오는 중…</p>
+  <div class="gfail"><h2>화면이 열리지 않나요?</h2><p>예전 화면이 브라우저에 남아 있어서 그럴 수 있어요. <b>Ctrl + F5</b>를 눌러 새로 불러와 주세요. 그래도 안 되면 엣지·크롬 최신 버전에서 열어 주세요.</p></div>
+</div></div>
 
 <div class="dropall" id="dropAll" hidden><span>📄 여기에 놓으면 작업일보로 불러옵니다 (여러 개 가능)</span></div>
 <datalist id="procList"></datalist>
@@ -373,9 +379,9 @@ form.dlg h3{margin:0;font-size:17px}
   <div class="fa"><button type="button" class="ghost" data-close>닫기</button></div>
 </form></dialog>
 
-<script src="lib/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous"></script>
-<script src="lib/pdf.worker.min.js" integrity="sha384-SnzOobpRMLXZ52iJvZm/C0fYw0OQemTXzTjIsdsfMcrCtCEe9qgzxTd3RSklO5x2" crossorigin="anonymous"></script>
-<script src="sec.js" integrity="sha384-DSIjIhuIJRcJ/Z3m7wuETiQS0V/nF97mTmvpzgZ6DqaW/VNq+ODbtA5Fslb6cck0" crossorigin="anonymous"></script>
-<script src="app.js" integrity="sha384-nQarzvIFsXt6yhfW1BGksv6i1JoVIWMJUjFVp48P+V2Mp/TN8DNECJg5Alpy+Z4U" crossorigin="anonymous"></script>
+<script src="lib/pdf.min.js?v=5b5799e6f8" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous"></script>
+<script src="lib/pdf.worker.min.js?v=feabdf3097" integrity="sha384-SnzOobpRMLXZ52iJvZm/C0fYw0OQemTXzTjIsdsfMcrCtCEe9qgzxTd3RSklO5x2" crossorigin="anonymous"></script>
+<script src="sec.js?v=b6a3f0a6d7" integrity="sha384-DSIjIhuIJRcJ/Z3m7wuETiQS0V/nF97mTmvpzgZ6DqaW/VNq+ODbtA5Fslb6cck0" crossorigin="anonymous"></script>
+<script src="app.js?v=2c87deb9ff" integrity="sha384-nQarzvIFsXt6yhfW1BGksv6i1JoVIWMJUjFVp48P+V2Mp/TN8DNECJg5Alpy+Z4U" crossorigin="anonymous"></script>
 </body>
 </html>

@@ -6,12 +6,13 @@ import base64, hashlib, pathlib, re, sys
 root = pathlib.Path(__file__).resolve().parent
 PAGES = ['index.html', 'pdf-editor/index.html']
 def sri(m):
-    src = m.group(1)
+    src = m.group(1).split('?')[0]
     f = (html.parent / src).resolve()
     if root not in f.parents: sys.exit(f'잘못된 경로: {src}')
     d = base64.b64encode(hashlib.sha384(f.read_bytes()).digest()).decode()
     print(f'{src}: sha384-{d[:16]}…')
-    return f'<script src="{src}" integrity="sha384-{d}" crossorigin="anonymous"></script>'
+    v = hashlib.sha256(f.read_bytes()).hexdigest()[:10]  # 내용이 바뀌면 주소도 바뀜 → 예전 캐시와 섞이지 않음
+    return f'<script src="{src}?v={v}" integrity="sha384-{d}" crossorigin="anonymous"></script>'
 for page in PAGES:
     html = root / page
     s = html.read_text(encoding='utf-8')
