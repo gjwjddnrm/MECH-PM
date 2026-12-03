@@ -362,13 +362,112 @@ MODULES.push({
 });
 
 /* 앞으로 넣을 메뉴 자리 */
+/* ---------- 0. 홈 (현장 한눈에 보기 + 바로가기) ---------- */
+const LINK_ICONS=[['i-link','링크'],['i-fire','소방'],['i-pdf','PDF'],['i-doc','문서'],['i-sheet','표'],['i-people','사람'],['i-chart','차트'],['i-pipe','설비']];
+const LINK_COLORS=['#0b1f86','#c8372d','#f2592a','#1f8a5b','#2f6fb5','#7a3fb0','#b87300','#3b4150'];
+const DEFAULT_LINKS=[{id:'woomi',name:'소방안전관리도 WOOMI',url:'https://gjwjddnrm.github.io/Woomi-EM/',icon:'i-fire',color:'#c8372d'},{id:'pdfedit',name:'PDF 편집기',url:'',icon:'i-pdf',color:'#f2592a'}];
+const links=()=>Array.isArray(S.cfg.links)?S.cfg.links:DEFAULT_LINKS;
+const safeUrl=u=>{try{const x=new URL(String(u||'').trim());return x.protocol==='https:'||(x.protocol==='http:'&&/^(localhost|127\.0\.0\.1)$/.test(x.hostname))?x.href:'';}catch(e){return '';}};
+function openLink(l){const u=safeUrl(l.url);if(!u){editLink(l);return;}const w=window.open(u,'_blank','noopener,noreferrer');if(w)w.opener=null;}
+let editingLink=null;
+function editLink(l){editingLink=l||null;$('lName').value=l?.name||'';$('lUrl').value=l?.url||'';
+  $('lIcon').replaceChildren(...LINK_ICONS.map(([v,t])=>h('option',{value:v,text:t})));$('lIcon').value=l?.icon||'i-link';
+  $('lColor').replaceChildren(...LINK_COLORS.map((c,i)=>h('option',{value:c,text:['남색','빨강','주황','초록','파랑','보라','황토','회색'][i]})));$('lColor').value=l?.color||LINK_COLORS[0];
+  $('lDel').hidden=!l;$('lMsg').textContent=l&&!safeUrl(l.url)?'주소를 넣어 주세요. (https:// 로 시작)':'';$('dLink').showModal();}
+async function saveLinks(list,msg){const c={...S.cfg,links:list};if(await save(()=>Sec.writeJSON(P.cfg,c),msg))S.cfg=c;refresh();}
+const S_HOME={month:TODAY.slice(0,7)};
+function homeStats(){
+  const ks=Object.keys(S.reports).sort();const last=ks[ks.length-1];
+  const today=workersOn(TODAY);
+  const open=S.issues.filter(i=>!i.resolved);const late=S.tasks.filter(t=>taskState(t)[0]==='지연');
+  return{last,today,open,late};}
+function dday(){const c=S.cfg;if(!c.start||!c.end)return null;const total=days(c.start,c.end)+1,gone=Math.min(total,Math.max(0,days(c.start,TODAY)+1));return{left:days(TODAY,c.end),pct:total>0?gone/total:0};}
+function miniCal(){
+  const ym=S_HOME.month,[y,m]=ym.split('-').map(Number);const first=new Date(y,m-1,1),n=new Date(y,m,0).getDate();
+  const shift=d=>{const t=new Date(y,m-1+d,1);S_HOME.month=t.getFullYear()+'-'+pad(t.getMonth()+1);refresh();};
+  const grid=h('div',{class:'mc-grid'},...[...DOW].map((d,i)=>h('b',{class:i===0?'sun':i===6?'sat':'',text:d})));
+  for(let i=0;i<first.getDay();i++)grid.append(h('span'));
+  for(let d=1;d<=n;d++){const k=`${ym}-${pad(d)}`,r=S.reports[k],wd=new Date(y,m-1,d).getDay();
+    grid.append(h('button',{class:['mc-d',k===TODAY?'today':'',r?'has':'',wd===0?'sun':wd===6?'sat':''].join(' '),title:r?`${k} 출력 ${reportCount(r)}명`:k,
+      onclick:()=>{if(r){S.month=k.slice(0,7);location.hash='#manpower';}}},String(d),r?h('i',{text:reportCount(r)}):null));}
+  return h('div',{class:'mc'},h('div',{class:'mc-head'},h('button',{class:'ghost','aria-label':'이전 달',onclick:()=>shift(-1)},'‹'),h('b',{text:`${y}.${pad(m)}`}),h('button',{class:'ghost','aria-label':'다음 달',onclick:()=>shift(1)},'›')),grid,
+    h('p',{class:'mc-note',text:'숫자가 있는 날 = 작업일보 저장된 날 (출력 인원)'}));}
+function tile(ic,label,color,onclick,extra){return h('button',{class:'tile',onclick},h('span',{class:'ti',style:`background:${color}`},icon(ic)),h('span',{class:'tl',text:label}),extra||null);}
+MODULES.push({
+  id:'home',group:'홈',label:'홈',icon:'i-home',page:true,
+  title:'홈',sub:'현장 한눈에 보기 · 바로가기',
+  actions(){return[h('button',{onclick:()=>editLink(null)},icon('i-plus'),'바로가기 추가')];},
+  tabs:[{id:'x',label:'',render(){}}],preview(){},
+  render(box){
+    const st=homeStats(),dd=dday(),{act,pln}=overall();
+    // 왼쪽: 현장 카드
+    const clock=h('div',{class:'hc-clock',id:'homeClock'});
+    const now=new Date();
+    const left=h('aside',{class:'hcol hleft'},
+      h('div',{class:'hcard prof'},
+        h('div',{class:'avatar'},icon('i-pipe')),
+        h('b',{class:'pn',text:S.cfg.site||'현장명 미입력'}),
+        h('span',{class:'pc',text:[S.cfg.company,S.cfg.trade||'기계설비'].filter(Boolean).join(' · ')}),
+        dd?h('div',{class:'dd'},h('span',null,`공기 ${S.cfg.start} ~ ${S.cfg.end}`),h('div',{class:'bar'},h('i',{style:`width:${(dd.pct*100).toFixed(1)}%`})),h('b',{text:dd.left>=0?`준공까지 D-${dd.left}`:`준공 예정일 ${-dd.left}일 지남`})):
+          h('button',{class:'ghost',onclick:()=>$('btnCfg').click()},'공기(착공·준공일) 입력하기'),
+        h('div',{class:'circles'},
+          h('a',{class:'circ g',href:'#manpower'},h('small',null,'오늘 출력'),h('b',{text:st.today?fmt(st.today.v):'-'}),h('em',null,'명')),
+          h('a',{class:'circ y',href:'#issues'},h('small',null,'미해결 이슈'),h('b',{text:st.open.length}),h('em',null,'건')),
+          h('a',{class:'circ r',href:'#progress'},h('small',null,'지연 작업'),h('b',{text:st.late.length}),h('em',null,'건'))),
+        h('div',{class:'hc-date',text:`${now.getFullYear()}년 ${now.getMonth()+1}월 ${now.getDate()}일 (${DOW[now.getDay()]})`}),clock),
+      h('div',{class:'hcard'},miniCal()));
+    // 가운데: 현황
+    const ks=Object.keys(S.reports).sort().reverse();
+    const recent=h('ul',{class:'hlist'});
+    for(const k of ks.slice(0,6)){const r=S.reports[k];const by={};(r.entries||[]).forEach(e=>{const p=e.process||'미분류';by[p]=(by[p]||0)+(Number(e.count)||1);});
+      recent.append(h('li',null,h('a',{href:'#manpower'},h('span',{class:'dt',text:`${md(k)} (${DOW[parse(k).getDay()]})`}),h('span',{class:'tx',text:Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([p,c])=>`${p} ${c}`).join(' · ')}),h('b',{text:`${fmt(reportCount(r))}명`}))));}
+    const ym=TODAY.slice(0,7),byProc={};let monthTotal=0;
+    for(const [k,r] of Object.entries(S.reports))if(k.startsWith(ym))(r.entries||[]).forEach(e=>{const p=e.process||'미분류',c=Number(e.count)||1;byProc[p]=(byProc[p]||0)+c;monthTotal+=c;});
+    const maxP=Math.max(1,...Object.values(byProc));
+    const procBars=h('div',{class:'pbars'},...Object.entries(byProc).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([p,c])=>h('div',{class:'pb'},h('span',{text:p}),h('div',{class:'bar'},h('i',{style:`width:${(c/maxP*100).toFixed(1)}%`})),h('b',{text:fmt(c)}))));
+    const iss=h('ul',{class:'hlist'});
+    for(const it of st.open.sort((a,b)=>(a.level==='bad'?0:1)-(b.level==='bad'?0:1)||(b.date||'').localeCompare(a.date||'')).slice(0,5)){const [l,c]=LV[it.level]||LV.info;
+      iss.append(h('li',null,h('a',{href:'#issues'},h('span',{class:'chip '+c,text:l}),h('span',{class:'tx',text:it.title||it.text||'(내용 없음)'}),h('span',{class:'dt',text:md(it.date)}))));}
+    const more=(href)=>h('a',{class:'more',href},'더보기 +');
+    const center=h('section',{class:'hcol hmid'},
+      h('div',{class:'hbanner'},h('div',null,h('small',null,'오늘의 현장'),h('h2',{text:S.cfg.site||'현장명을 입력해 주세요'}),
+          h('p',{text:st.last?`마지막 작업일보 ${st.last} · 이번 달 출력 ${fmt(monthTotal)}명`:'아직 저장된 작업일보가 없습니다. 작업일보 PDF를 올려 시작하세요.'})),
+        h('div',{class:'hb-kpi'},h('div',null,h('small',null,'실적 공정률'),h('b',{text:S.tasks.length?(act*100).toFixed(1)+'%':'-'})),h('div',null,h('small',null,'계획'),h('b',{text:S.tasks.length?(pln*100).toFixed(1)+'%':'-'})))),
+      h('div',{class:'hcard'},h('div',{class:'hh'},h('h3',null,'최근 작업일보'),more('#manpower')),ks.length?recent:h('div',{class:'empty',text:'저장된 작업일보가 없습니다.'})),
+      h('div',{class:'h2c'},
+        h('div',{class:'hcard'},h('div',{class:'hh'},h('h3',null,`이번 달 공정별 출력 (${fmt(monthTotal)}명)`),more('#manpower')),monthTotal?procBars:h('div',{class:'empty',text:'이번 달 기록이 없습니다.'})),
+        h('div',{class:'hcard'},h('div',{class:'hh'},h('h3',null,`미해결 이슈 (${st.open.length})`),more('#issues')),st.open.length?iss:h('div',{class:'empty',text:'미해결 이슈가 없습니다.'}))));
+    // 오른쪽: 바로가기 + 업무 메뉴
+    const lk=h('div',{class:'tiles'},...links().map(l=>{const t=tile(l.icon||'i-link',l.name,l.color||LINK_COLORS[0],()=>openLink(l),safeUrl(l.url)?null:h('em',{class:'need',text:'주소 입력'}));
+        t.title=safeUrl(l.url)||'눌러서 주소를 입력하세요';t.oncontextmenu=e=>{e.preventDefault();editLink(l);};return t;}),
+      tile('i-plus','추가','#9aa6c4',()=>editLink(null)));
+    const mods=h('div',{class:'tiles'},...MODULES.filter(m=>m.id!=='home').map(m=>tile(m.icon,m.label,'#0b1f86',()=>{location.hash='#'+m.id;})),
+      ...PLANNED.map(p=>{const t=tile('i-doc',p.label,'#b9bfcb',()=>{});t.disabled=true;t.title='준비 중';return t;}));
+    const right=h('aside',{class:'hcol hright'},
+      h('div',{class:'hcard'},h('div',{class:'hh'},h('h3',null,'바로가기'),h('button',{class:'ghost',onclick:()=>{S_HOME.edit=!S_HOME.edit;refresh();}},S_HOME.edit?'완료':'편집')),
+        S_HOME.edit?h('ul',{class:'hlist edit'},...links().map((l,i,a)=>h('li',null,h('span',{class:'tx',text:l.name}),
+          h('button',{class:'ghost','aria-label':'위로',disabled:i===0,onclick:()=>{const b=[...a];[b[i-1],b[i]]=[b[i],b[i-1]];saveLinks(b);}},'▲'),
+          h('button',{class:'ghost','aria-label':'아래로',disabled:i===a.length-1,onclick:()=>{const b=[...a];[b[i+1],b[i]]=[b[i],b[i+1]];saveLinks(b);}},'▼'),
+          h('button',{class:'ghost',onclick:()=>editLink(l)},'수정')))):lk,
+        h('p',{class:'mc-note',text:'버튼을 누르면 새 창으로 열립니다. 고치려면 [편집] 또는 버튼을 오른쪽 클릭하세요.'})),
+      h('div',{class:'hcard'},h('div',{class:'hh'},h('h3',null,'업무 메뉴')),mods));
+    box.append(left,center,right);
+  }});
+$('fLink').onsubmit=async e=>{e.preventDefault();const name=$('lName').value.trim().slice(0,30),url=safeUrl($('lUrl').value);
+  if(!name){$('lMsg').textContent='이름을 입력하세요.';return;}
+  if(!url){$('lMsg').textContent='주소는 https:// 로 시작해야 합니다.';return;}
+  const l={id:editingLink?.id||uid(),name,url,icon:$('lIcon').value,color:LINK_COLORS.includes($('lColor').value)?$('lColor').value:LINK_COLORS[0]};
+  const list=links().map(x=>x.id===l.id?l:x);if(!editingLink)list.push(l);$('dLink').close();await saveLinks(list,'바로가기를 저장했습니다.');};
+$('lDel').onclick=async()=>{if(!editingLink)return;$('dLink').close();await saveLinks(links().filter(x=>x.id!==editingLink.id),'바로가기를 지웠습니다.');};
+setInterval(()=>{const c=$('homeClock');if(c){const d=new Date();c.textContent=`${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;}},1000);
+
 const PLANNED=[{group:'서류',label:'자재 반입 관리'},{group:'서류',label:'검측 · 시험 기록'}];
 
 /* ======================= 화면 ======================= */
-const cur=()=>MODULES.find(m=>'#'+m.id===location.hash)||MODULES[0];
+const cur=()=>MODULES.find(m=>'#'+m.id===location.hash)||MODULES.find(m=>m.id==='home');
 function openTab(id){S.tab[cur().id]=id;refresh();}
 function renderMenu(){const nav=$('menu');nav.replaceChildren();let g=null;const m0=cur();
-  for(const m of MODULES){if(m.group!==g){g=m.group;nav.append(h('div',{class:'grp',text:g}));}const b=m.badge?m.badge():null;
+  for(const m of [...MODULES].sort((a,b)=>(b.id==='home')-(a.id==='home'))){if(m.group!==g){g=m.group;nav.append(h('div',{class:'grp',text:g}));}const b=m.badge?m.badge():null;
     nav.append(h('a',{href:'#'+m.id,'aria-current':m===m0?'page':null},icon(m.icon),h('span',{text:m.label}),b?h('span',{class:'badge',text:b}):null));}
   for(const p of PLANNED){if(p.group!==g){g=p.group;nav.append(h('div',{class:'grp',text:g}));}
     nav.append(h('a',{class:'soon','aria-disabled':'true',title:'준비 중인 메뉴',onclick:e=>e.preventDefault()},icon('i-doc'),h('span',{text:p.label}),h('small',null,'준비 중')));}}
@@ -383,7 +482,8 @@ function renderWork(){const m=cur();const tabId=S.tab[m.id]||m.tabs[0].id;const 
   (m.tabs.find(t=>t.id===tabId)||m.tabs[0]).render(pane);$('panes').replaceChildren(pane);}
 function renderPreviewOnly(){const box=$('preview');const keep=document.activeElement?.id==='pvQ';box.replaceChildren();cur().preview(box);if(keep){const s=$('pvQ');s.focus();s.setSelectionRange(s.value.length,s.value.length);}}
 function refresh(){const a=document.activeElement;const fid=a&&a.id&&$('panes').contains(a)?a.id:null;
-  renderMenu();renderChrome();renderWork();renderPreviewOnly();
+  renderMenu();renderChrome();const pg=!!cur().page;$('mainBody').hidden=pg;$('home').hidden=!pg;
+  if(pg){$('home').replaceChildren();cur().render($('home'));}else{renderWork();renderPreviewOnly();}
   const all=new Set(['배관','덕트','보온','장비설치','위생기구','소방','자동제어','가스','관리']);Object.values(S.reports).forEach(r=>(r.entries||[]).forEach(e=>e.process&&all.add(e.process)));
   $('procList').replaceChildren(...[...all].map(v=>h('option',{value:v})));
   if(fid){const n=$(fid);if(n)n.focus();}}
