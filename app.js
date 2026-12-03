@@ -734,15 +734,15 @@ function monthlyChart(){
   const plan=m=>keys.reduce((a,c)=>a+planMonth(c,m),0),aSum=m=>Object.values(act[m]||{}).reduce((a,b)=>a+b,0);
   const hasPlan=months.some(m=>plan(m)>0);
   const vmax=Math.max(10,...months.map(m=>Math.max(aSum(m),plan(m))));const step=[10,20,25,50,100,200,250,500,1000].find(s=>vmax/s<=5)||Math.ceil(vmax/5);const ymax=Math.ceil(vmax/step)*step;
-  const L=40,R=8,T=14,B=34,slot=22,W=L+R+months.length*slot,H=210,ph=H-T-B,y=v=>T+ph-(v/ymax)*ph;
-  const g=sv('svg',{class:'chart',viewBox:`0 0 ${W} ${H}`,role:'img','aria-label':'월별 투입 인원 (실제 대비 계획)'});
+  const L=40,R=8,T=14,B=34,slot=Math.max(22,Math.floor(720/months.length)),W=L+R+months.length*slot,H=210,ph=H-T-B,y=v=>T+ph-(v/ymax)*ph;
+  const g=sv('svg',{class:'chart mchart',viewBox:`0 0 ${W} ${H}`,width:W,height:H,role:'img','aria-label':'월별 투입 인원 (실제 대비 계획)'});
   for(let v=0;v<=ymax;v+=step){g.append(sv('line',{class:v?'grid':'base',x1:L,x2:W-R,y1:y(v),y2:y(v)}),sv('text',{x:L-6,y:y(v)+4,'text-anchor':'end'},fmt(v)));}
   const now=TODAY.slice(0,7);
   months.forEach((m,i)=>{const x=L+i*slot;if(m===now)g.append(sv('rect',{class:'now',x,y:T,width:slot,height:ph}));
-    let acc=0;const bw=slot*.62,bx=x+(slot-bw)/2;
+    let acc=0;const bw=Math.min(28,slot*.62),bx=x+(slot-bw)/2;
     for(const c of keys){const v=act[m]?.[c]||0;if(!v)continue;g.append(sv('rect',{class:'seg',x:bx,y:y(acc+v),width:bw,height:Math.max(1,y(acc)-y(acc+v)),rx:2,style:sfill(c)}));acc+=v;}
-    const pl=plan(m);if(pl&&acc>pl){g.append(sv('circle',{class:'ovr',cx:x+slot/2,cy:Math.max(T+6,y(acc)-9),r:6}),sv('text',{class:'ovt',x:x+slot/2,y:Math.max(T+6,y(acc)-9)+3.5,'text-anchor':'middle'},'!'));}
-    const mm=Number(m.slice(5));if(i===0||mm===1||mm%3===1)g.append(sv('text',{x:x+slot/2,y:H-B+14,'text-anchor':'middle'},`${mm}월`));
+    const pl=plan(m);if(acc&&months.length<=14)g.append(sv('text',{x:x+slot/2,y:y(acc)-4,'text-anchor':'middle'},fmt(acc)));if(pl&&acc>pl){g.append(sv('circle',{class:'ovr',cx:x+slot/2,cy:Math.max(T+6,y(acc)-9),r:6}),sv('text',{class:'ovt',x:x+slot/2,y:Math.max(T+6,y(acc)-9)+3.5,'text-anchor':'middle'},'!'));}
+    const mm=Number(m.slice(5));if(months.length<=14||i===0||mm===1||mm%3===1)g.append(sv('text',{x:x+slot/2,y:H-B+14,'text-anchor':'middle'},`${mm}월`));
     if(i===0||mm===1)g.append(sv('text',{x:x+slot/2,y:H-B+28,'text-anchor':'middle'},m.slice(0,4)));
     const tip=`${m.slice(0,4)}년 ${mm}월 · 실제 ${fmt(acc)}명${pl?` / 계획 ${fmt(pl)}명 (${Math.round(acc/pl*100)}%)${acc>pl?' — 계획 초과':''}`:''}`+keys.filter(c=>act[m]?.[c]).map(c=>`\n${keyLabel(c)} ${fmt(act[m][c])}명`).join('');
     g.append(sv('rect',{class:'hit',x,y:T,width:slot,height:ph+B},sv('title',null,tip)));});
@@ -753,7 +753,7 @@ function monthlyChart(){
   return h('div',{class:'hcard'},h('div',{class:'hh'},h('h3',null,'월별 투입 인원 · 실제 vs 계획'),sel),h('div',{style:'overflow-x:auto'},g),lgd);}
 function donutChart(){const tot=coTotals(),keys=orderKeys(Object.keys(tot).filter(k=>tot[k]>0));if(!keys.length)return null;
   const sum=keys.reduce((a,c)=>a+tot[c],0),pk=keys.filter(c=>planTotal(c)),plT=pk.reduce((a,c)=>a+planTotal(c),0),plA=pk.reduce((a,c)=>a+tot[c],0);
-  const R=58,C=2*Math.PI*R,g=sv('svg',{class:'chart',viewBox:'0 0 150 150',role:'img','aria-label':'공정별 투입 비율'});let off=0;
+  const R=58,C=2*Math.PI*R,g=sv('svg',{class:'chart donut',viewBox:'0 0 150 150',width:150,height:150,role:'img','aria-label':'공정별 투입 비율'});let off=0;
   g.append(sv('circle',{cx:75,cy:75,r:R,fill:'none',stroke:'var(--soft)','stroke-width':18}));
   for(const c of keys){const len=tot[c]/sum*C,gap=keys.length>1?2:0;
     g.append(sv('circle',{cx:75,cy:75,r:R,fill:'none',style:`stroke:var(--s${colorIdx(c)})`,'stroke-width':18,'stroke-dasharray':`${Math.max(0,len-gap)} ${C}`,'stroke-dashoffset':-off,transform:'rotate(-90 75 75)'},sv('title',null,`${keyLabel(c)} ${fmt(tot[c])}명 (${Math.round(tot[c]/sum*1000)/10}%)`)));off+=len;}
