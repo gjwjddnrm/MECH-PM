@@ -133,20 +133,28 @@ MODULES.push({
         h('select',{onchange:e=>{S.pf=e.target.value;renderPreviewOnly();}},h('option',{value:'',text:'전체 공정'}),...pnames.slice().sort().map(p=>h('option',{value:p,text:p,selected:p===S.pf}))),
         h('select',{onchange:e=>{S.sortBy=e.target.value;renderPreviewOnly();}},...[['proc','공정순'],['days','출력일 많은 순'],['name','이름순']].map(([v,t])=>h('option',{value:v,text:t,selected:v===S.sortBy}))))));
     const p1=h('div',{class:'paper'});
-    p1.append(docTitle('기계-1','월간 공정별 출력 현황표',`${ym.replace('-','년 ')}월`),siteTable('집계 월',ym));
+    p1.append(docTitle('기계-1','월간 협력업체별 출력 현황표',`${ym.replace('-','년 ')}월`),siteTable('집계 월',ym));
     p1.append(h('table',{class:'form'},h('tbody',null,h('tr',null,
       h('th',{text:'연인원'}),h('td',{class:'r num',text:fmt(tot)+' 명'}),h('th',{text:'총 공수'}),h('td',{class:'r num',text:fmt(totG)}),
       h('th',{text:'출력 일수'}),h('td',{class:'r num',text:inMonth.length+' 일'}),h('th',{text:'일평균'}),h('td',{class:'r num',text:(inMonth.length?fmt(Math.round(tot/inMonth.length*10)/10):0)+' 명'}),
       h('th',{text:'실명 인원'}),h('td',{class:'r num',text:Object.keys(people).length+' 명'})))));
-    if(pnames.length){const t=h('table',{class:'form mon'});const pc=pnames.slice().sort((a,b)=>a.localeCompare(b,'ko'));
-      t.append(h('thead',null,h('tr',null,h('th',{class:'d',text:'일'}),h('th',{class:'w',text:'요일'}),...pc.map(p=>h('th',{text:p})),h('th',{class:'t',text:'일 합계'}))));
-      const tb=h('tbody');
-      for(const k of dates){const r=S.reports[k],dw=parse(k).getDay();
-        tb.append(h('tr',{class:(dw===0||dw===6?'we':'')+(k===TODAY?' today':'')},h('td',{class:'d num',text:Number(k.slice(8))}),h('td',{class:'w',text:DOW[dw]}),
-          ...pc.map(p=>{const v=proc[p].byDay[k];return h('td',{class:'num',text:v||'',title:v?`${p} · ${k} · ${v}명`:null});}),h('td',{class:'t num',text:r?reportCount(r):''})));}
+    // 협력업체별: 날짜마다 [일 · 누계], 아래 월계 · 누계 (누계 = 공사 시작부터 그날까지)
+    const allK=Object.keys(S.reports).sort(),cos={},base={};let baseT=0;
+    for(const k of allK){if(k>dates[dates.length-1])break;for(const e of S.reports[k].entries||[]){const c=coOf(e),n=Number(e.count)||1;
+      if(k<dates[0]){base[c]=(base[c]||0)+n;baseT+=n;}else{(cos[c]=cos[c]||{byDay:{},sum:0}).byDay[k]=(cos[c].byDay[k]||0)+n;cos[c].sum+=n;}}}
+    const cn=Object.keys(cos).sort((a,b)=>a.localeCompare(b,'ko'));
+    if(cn.length){const t=h('table',{class:'form mon'});
+      t.append(h('thead',null,h('tr',null,h('th',{class:'d',rowspan:2,text:'일'}),h('th',{class:'w',rowspan:2,text:'요일'}),...cn.map(c=>h('th',{colspan:2,text:c})),h('th',{colspan:2,text:'합 계'})),
+        h('tr',null,...cn.flatMap(()=>[h('th',{class:'s',text:'일'}),h('th',{class:'s',text:'누계'})]),h('th',{class:'s st',text:'일'}),h('th',{class:'s st',text:'누계'}))));
+      const run={...base};let runT=baseT;const tb=h('tbody');
+      for(const k of dates){const dw=parse(k).getDay(),has=!!S.reports[k],past=k<=TODAY||has;let dayT=0;
+        const cells=cn.flatMap(c=>{const v=cos[c].byDay[k]||0;run[c]=(run[c]||0)+v;dayT+=v;return[h('td',{class:'num',text:v||''}),h('td',{class:'num cum',text:past&&run[c]?fmt(run[c]):''})];});
+        runT+=dayT;
+        tb.append(h('tr',{class:(dw===0||dw===6?'we':'')+(k===TODAY?' today':'')},h('td',{class:'d num',text:Number(k.slice(8))}),h('td',{class:'w',text:DOW[dw]}),...cells,
+          h('td',{class:'t num',text:dayT||''}),h('td',{class:'t num cum',text:past&&runT?fmt(runT):''})));}
       t.append(tb,h('tfoot',null,
-        h('tr',{class:'sum'},h('td',{colspan:2,text:'연인원'}),...pc.map(p=>h('td',{class:'num',text:fmt(proc[p].sum)})),h('td',{class:'t num',text:fmt(tot)})),
-        h('tr',{class:'sum'},h('td',{colspan:2,text:'공수'}),...pc.map(p=>h('td',{class:'num',text:fmt(proc[p].g)})),h('td',{class:'t num',text:fmt(totG)}))));
+        h('tr',{class:'sum'},h('td',{colspan:2,text:'월 계'}),...cn.map(c=>h('td',{colspan:2,class:'num',text:fmt(cos[c].sum)+' 명'})),h('td',{colspan:2,class:'t num',text:fmt(tot)+' 명'})),
+        h('tr',{class:'sum'},h('td',{colspan:2,text:'누 계'}),...cn.map(c=>h('td',{colspan:2,class:'num',text:fmt((base[c]||0)+cos[c].sum)+' 명'})),h('td',{colspan:2,class:'t num',text:fmt(baseT+tot)+' 명'}))));
       p1.append(t);}
     else p1.append(h('div',{class:'p-empty',text:'이 달에 저장된 작업일보가 없습니다. 왼쪽에서 작업일보 PDF를 불러와 주세요.'}));
     p1.append(signBox());box.append(h('div',{class:'paper-wrap'},p1));
@@ -167,6 +175,7 @@ MODULES.push({
 function monthDays(ym){const [y,m]=ym.split('-').map(Number);const n=new Date(y,m,0).getDate();const a=[];for(let d=1;d<=n;d++)a.push(`${ym}-${pad(d)}`);return a;}
 const weClass=k=>{const d=parse(k).getDay();return d===0||d===6?'we':''};
 function calHead(first,dates,tails){return h('thead',null,h('tr',null,h('th',{class:'l',text:first}),...dates.map(k=>h('th',{class:weClass(k)+(k===TODAY?' today':''),title:`${k} (${DOW[parse(k).getDay()]})`,text:Number(k.slice(8))})),...tails.map(([t,c])=>h('th',{class:c,text:t}))));}
+const coOf=e=>((e.company||'').trim()||(e.process||'').trim()||'미분류');
 function aggregate(keys){const proc={},people={};let tot=0,totG=0;
   for(const k of keys)for(const e of S.reports[k].entries||[]){
     const p=(e.process||'미분류').trim()||'미분류',c=Number(e.count)||1,g=(Number(e.gongsu)||0)*c;
@@ -177,7 +186,7 @@ function aggregate(keys){const proc={},people={};let tot=0,totG=0;
 function repFiles(r){return Array.isArray(r.files)?r.files.filter(f=>f&&f.path):(r.file?[{path:r.file,name:r.fileName||'',process:''}]:[]);}
 function newDraft(){const d={date:TODAY,file:'',entries:[{name:'',process:'',trade:'',gongsu:1,count:1}],notes:''};S.drafts.push(d);S.curD=d;}
 function editDraft(d){S.curD=d;openTab('direct');}
-function openReport(k){const r=S.reports[k];S.drafts=S.drafts.filter(d=>d.origDate!==k);const d={date:k,origDate:k,files:repFiles(r),fileName:r.fileName||'',entries:(r.entries||[]).map(e=>({...e})),notes:''};S.drafts.unshift(d);editDraft(d);}
+function openReport(k){const r=S.reports[k];S.drafts=S.drafts.filter(d=>d.origDate!==k);const cs=[...new Set((r.entries||[]).map(e=>e.company||''))];const d={date:k,origDate:k,company:cs.length===1?cs[0]:'',files:repFiles(r),fileName:r.fileName||'',entries:(r.entries||[]).map(e=>({...e})),notes:''};S.drafts.unshift(d);editDraft(d);}
 async function openOriginal(path){try{const f=await Sec.readBlob(path,'application/pdf');if(!f){setStatus('원본 PDF를 찾지 못했습니다.',4000);return;}
   const url=URL.createObjectURL(f);const w=window.open(url,'_blank','noopener');if(!w)download('원본.pdf',f,'application/pdf');setTimeout(()=>URL.revokeObjectURL(url),60000);}catch(e){setStatus(e.message);}}
 function draftCard(d,di){
@@ -194,6 +203,7 @@ function draftCard(d,di){
     h('div',{style:'display:flex;gap:8px;align-items:center;flex-wrap:wrap'},h('label',{class:'f',style:'display:flex;gap:6px;align-items:center'},'작업일자',h('input',{type:'date',value:d.date,id:'dDate'+di,style:'width:auto',onchange:e=>{d.date=e.target.value;refresh();}})),
       !d.date?h('span',{class:'chip c-bad',text:'날짜를 입력하세요'}):(S.reports[d.date]&&d.date!==d.origDate)?h('span',{class:'chip c-warn',text:'이미 저장된 날짜 · 같은 공정은 바꾸고 다른 공정은 합침'}):null,
       d.fileName?h('span',{class:'chip c-mute',text:d.fileName}):null),
+    h('label',{class:'f',style:'display:flex;gap:6px;align-items:center;margin-top:6px'},'협력업체',h('input',{type:'text',value:d.company||'',id:'dCo'+di,list:'coList',placeholder:[...new Set(d.entries.map(e=>e.company).filter(Boolean))].join(', ')||'예: 케이텔',style:'flex:1',oninput:e=>{d.company=e.target.value;}})),
     d.notes?h('div',{class:'hint',text:d.notes}):null,
     d.preview&&d.preview.length?h('details',{class:'scanprev'},h('summary',{text:'원본 스캔 그림 보기 (이름 확인용)'}),...d.preview.map(u=>/^data:image\/jpeg;base64,/.test(u)?h('img',{src:u,alt:'스캔 원본'}):null)):null,
     h('div',{class:'scroll'},t),
@@ -203,11 +213,11 @@ function draftCard(d,di){
 }
 async function saveDraft(d,btn,quiet){
   if(!d.date)return false;if(btn)btn.disabled=true;
-  const entries=d.entries.filter(e=>(e.name||'').trim()||(e.process||'').trim()).map(e=>({name:(e.name||'').trim(),process:(e.process||'').trim()||'미분류',trade:(e.trade||'').trim(),gongsu:Number(e.gongsu)||0,count:Math.max(1,Math.round(Number(e.count)||1))}));
+  const entries=d.entries.filter(e=>(e.name||'').trim()||(e.process||'').trim()).map(e=>({name:(e.name||'').trim(),process:(e.process||'').trim()||'미분류',company:((d.company||'').trim()||(e.company||'').trim()),trade:(e.trade||'').trim(),gongsu:Number(e.gongsu)||0,count:Math.max(1,Math.round(Number(e.count)||1))}));
   // 같은 날짜에 이미 다른 기록이 있으면(다른 공종의 일보 등) 같은 공정 줄만 바꾸고 나머지는 합침
   const old=S.reports[d.date],merge=old&&d.origDate!==d.date;
-  const procs=new Set(entries.map(e=>e.process));let files=[...(d.files||(d.file?[{path:d.file,name:d.fileName||'',process:''}]:[]))],gone=[],all=entries;
-  if(merge){all=(old.entries||[]).filter(e=>!procs.has(e.process)).concat(entries);
+  const procs=new Set(entries.map(coOf));let files=[...(d.files||(d.file?[{path:d.file,name:d.fileName||'',process:''}]:[]))],gone=[],all=entries;
+  if(merge){all=(old.entries||[]).filter(e=>!procs.has(coOf(e))&&!procs.has(e.process)).concat(entries);
     for(const f of repFiles(old))(f.process&&f.process.split(',').every(p=>procs.has(p))?gone:files).push(f);}
   const rec={date:d.date,files:null,file:'',fileName:'',entries:all,savedAt:new Date().toISOString()};
   const ok=await save(async()=>{
@@ -412,6 +422,12 @@ async function readScanned(file,doc,progress){
   // 이름·직종 보정용 빈도
   const nf=knownNames();
   for(const P of pages)if(P.tpl)for(const r of P.rows){const n=hangul(r.name.text).replace(/[ /]/g,'');if(n)nf[n]=(nf[n]||0)+1;}
+  // 업체명: 같은 묶음에서 가장 많이 읽힌 표기로 맞춤 (저장된 업체명 우선)
+  const cf={};Object.values(S.reports).forEach(r=>(r.entries||[]).forEach(e=>{if(e.company)cf[e.company]=(cf[e.company]||0)+3;}));
+  for(const P of pages)if(P.tpl){P.co=hangul(P.company.text).replace(/[\s/]/g,'').replace(/^주식회사|주식회사$|^주\)?|\(?주$/g,'');if(P.co)cf[P.co]=(cf[P.co]||0)+1;}
+  const topCo=Object.entries(cf).sort((a,b)=>b[1]-a[1])[0]?.[0]||'';
+  // 비슷한 표기 중 가장 많이 나온 것으로 (자모 절반 이하 차이)
+  const normCo=c=>{if(!c)return topCo;let best=c,bn=cf[c]||0;for(const [k,n] of Object.entries(cf))if(n>=3&&n>bn&&jd(c,k)<=Math.ceil(jamo(k).length*.5)){best=k;bn=n;}return best;};
   const drafts={};let lastDate=findDate('',file.name);
   for(const P of pages){let date='',entries=[],notes=[],flags=0;
     if(P.tpl){const dt=P.date.text;let m=dt.match(/(\d{2})\s*[-.]\s*(\d{1,2})\s*[-.]\s*(\d{1,2})/);
@@ -428,11 +444,11 @@ async function readScanned(file,doc,progress){
       if(cnt)notes.push(cnt===entries.length?`출력인원 칸 ${cnt}명 = 읽은 이름 ${entries.length}명 ✓`:`⚠ 출력인원 칸은 ${cnt}명인데 이름은 ${entries.length}명 읽었어요`);
       if(fixes.length)notes.push('자동 보정: '+fixes.join(', '));
       if(flags)notes.push(`노란 칸 ${flags}곳은 확인해 주세요`);
-      const co=hangul(P.company.text).replace(/\s/g,'');if(co)notes.push('업체: '+co);
+      P.coN=normCo(P.co);
     }else{date=findDate(P.text,'')||'';entries=P.parsed.entries;notes.push(`${P.i}쪽 스캔 판독 (양식 자동 인식 안 됨 · ${P.parsed.how})`);if(!entries.length)notes.push('이름을 찾지 못했어요. 직접 입력해 주세요.');}
     if(!date&&lastDate&&!P.tpl)date=lastDate;if(date)lastDate=date;
     const key=date||('?'+P.i);
-    const d=drafts[key]||(drafts[key]={date,file:'',fileObj:file,fileName:file.name,pages:[],pageCount:doc.numPages,entries:[],notes:'',preview:[]});
+    const d=drafts[key]||(drafts[key]={date,company:P.coN||'',file:'',fileObj:file,fileName:file.name,pages:[],pageCount:doc.numPages,entries:[],notes:'',preview:[]});
     d.pages.push(P.i-1);d.entries.push(...entries);d.notes=(d.notes?d.notes+' / ':'')+notes.join(' · ');if(P.preview)d.preview.push(P.preview);}
   return Object.values(drafts).map(d=>{if(!d.entries.length)d.entries=[{name:'',process:'',trade:'',gongsu:1,count:1}];return d;});
 }
@@ -706,6 +722,8 @@ function refresh(){const a=document.activeElement;const fid=a&&a.id&&$('panes').
   if(pg){$('home').replaceChildren();cur().render($('home'));}else{renderWork();renderPreviewOnly();}
   const all=new Set(['배관','덕트','보온','장비설치','위생기구','소방','자동제어','가스','관리']);Object.values(S.reports).forEach(r=>(r.entries||[]).forEach(e=>e.process&&all.add(e.process)));
   $('procList').replaceChildren(...[...all].map(v=>h('option',{value:v})));
+  const cos=new Set();Object.values(S.reports).forEach(r=>(r.entries||[]).forEach(e=>e.company&&cos.add(e.company)));S.drafts.forEach(d=>d.company&&cos.add(d.company));
+  let cl=$('coList');if(!cl){cl=h('datalist',{id:'coList'});document.body.append(cl);}cl.replaceChildren(...[...cos].map(v=>h('option',{value:v})));
   if(fid){const n=$(fid);if(n)n.focus();}}
 window.addEventListener('hashchange',()=>{refresh();window.scrollTo(0,0);});
 
