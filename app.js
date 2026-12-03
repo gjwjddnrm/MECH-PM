@@ -734,7 +734,7 @@ function monthlyChart(){
   const plan=m=>keys.reduce((a,c)=>a+planMonth(c,m),0),aSum=m=>Object.values(act[m]||{}).reduce((a,b)=>a+b,0);
   const hasPlan=months.some(m=>plan(m)>0);
   const vmax=Math.max(10,...months.map(m=>Math.max(aSum(m),plan(m))));const step=[10,20,25,50,100,200,250,500,1000].find(s=>vmax/s<=5)||Math.ceil(vmax/5);const ymax=Math.ceil(vmax/step)*step;
-  const L=40,R=8,T=14,B=34,slot=Math.max(22,Math.floor(720/months.length)),W=L+R+months.length*slot,H=210,ph=H-T-B,y=v=>T+ph-(v/ymax)*ph;
+  const L=40,R=8,T=14,B=34,slot=Math.max(22,Math.floor(560/months.length)),W=L+R+months.length*slot,H=210,ph=H-T-B,y=v=>T+ph-(v/ymax)*ph;
   const g=sv('svg',{class:'chart mchart',viewBox:`0 0 ${W} ${H}`,width:W,height:H,role:'img','aria-label':'월별 투입 인원 (실제 대비 계획)'});
   for(let v=0;v<=ymax;v+=step){g.append(sv('line',{class:v?'grid':'base',x1:L,x2:W-R,y1:y(v),y2:y(v)}),sv('text',{x:L-6,y:y(v)+4,'text-anchor':'end'},fmt(v)));}
   const now=TODAY.slice(0,7);
@@ -750,7 +750,8 @@ function monthlyChart(){
   const sel=h('select',{'aria-label':'공정 고르기',style:'width:auto',onchange:e=>{S_HOME.ck=e.target.value;refresh();}},h('option',{value:'',text:'전체 공정'}),...keysAll.map(c=>h('option',{value:c,selected:c===S_HOME.ck,text:keyLabel(c)})));
   const lgd=h('div',{class:'lgd'},...(keys.length>1?keys.map(c=>h('span',null,h('i',{style:`background:var(--s${colorIdx(c)})`}),keyLabel(c))):[h('span',null,h('i',{style:`background:var(--s${colorIdx(keys[0])})`}),'실제 투입')]),hasPlan?h('span',null,h('i',{class:'ln'}),'월별 계획'):null,
     hasPlan?h('span',{style:'color:var(--muted)'},'! = 계획 초과'):h('span',{style:'color:var(--muted)'},'월별 계획을 넣으면 비교선이 나옵니다 (작업일보 → 공정 · 협력업체 · 투입 계획)'));
-  return h('div',{class:'hcard'},h('div',{class:'hh'},h('h3',null,'월별 투입 인원 · 실제 vs 계획'),sel),h('div',{style:'overflow-x:auto'},g),lgd);}
+  const dn=donutChart();   // 공정별 누계 비율을 같은 카드 오른쪽에
+  return h('div',{class:'hcard'},h('div',{class:'hh'},h('h3',null,'투입 인원 · 월별 실제 vs 계획 · 공정별 누계'),sel),h('div',{class:'mx'+(dn?'':' one')},h('div',{style:'overflow-x:auto;min-width:0'},g,lgd),dn));}
 function donutChart(){const tot=coTotals(),keys=orderKeys(Object.keys(tot).filter(k=>tot[k]>0));if(!keys.length)return null;
   const sum=keys.reduce((a,c)=>a+tot[c],0),pk=keys.filter(c=>planTotal(c)),plT=pk.reduce((a,c)=>a+planTotal(c),0),plA=pk.reduce((a,c)=>a+tot[c],0);
   const R=58,C=2*Math.PI*R,g=sv('svg',{class:'chart donut',viewBox:'0 0 150 150',width:150,height:150,role:'img','aria-label':'공정별 투입 비율'});let off=0;
@@ -761,7 +762,7 @@ function donutChart(){const tot=coTotals(),keys=orderKeys(Object.keys(tot).filte
     sv('text',{class:'ctr2',x:75,y:102,'text-anchor':'middle'},plT?`투입률 ${Math.round(plA/plT*1000)/10}%`:'명'));
   const ul=h('ul',null,...keys.map(c=>{const tp=planTotal(c);return h('li',null,h('i',{style:`background:var(--s${colorIdx(c)})`}),h('span',{text:keyLabel(c)}),h('b',{text:`${fmt(tot[c])}명`}),
     h('small',{text:`비율 ${Math.round(tot[c]/sum*1000)/10}%`+(tp?` · 투입률 ${Math.round(tot[c]/tp*1000)/10}% (${fmt(tot[c])}/${fmt(tp)})`:' · 총 예상 미입력')}));}));
-  return h('div',{class:'hcard'},h('div',{class:'hh'},h('h3',null,'공정별 투입 비율 (누계)'),h('a',{class:'more',href:'#manpower'},'더보기 +')),h('div',{class:'dn'},g,ul));}
+  return h('div',{class:'dn'},g,ul);}
 function alertCard(){const al=allPlanAlerts();if(!al.length)return null;const bad=al.some(a=>a.level==='bad');
   return h('div',{class:'hcard '+(bad?'badbox':'warnbox')},h('div',{class:'hh'},h('h3',null,bad?'⚠ 투입 인원 계획 초과':'⚠ 투입 인원 주의'),h('a',{class:'more',href:'#manpower'},'기계-1 보기')),
     h('div',{class:'alerts'},...al.map(a=>h('div',null,h('span',{class:'chip '+(a.level==='bad'?'c-bad':'c-warn'),text:a.level==='bad'?'초과':'주의'}),h('span',{text:a.text})))));}
@@ -824,9 +825,8 @@ MODULES.push({
         h('div',{class:'hb-kpi'},h('div',null,h('small',null,'실적 공정률'),h('b',{text:S.tasks.length?(act*100).toFixed(1)+'%':'-'})),h('div',null,h('small',null,'계획'),h('b',{text:S.tasks.length?(pln*100).toFixed(1)+'%':'-'})))),
       alertCard(),monthlyChart(),
       h('div',{class:'h2c'},
-        donutChart()||h('div',{class:'hcard'},h('div',{class:'hh'},h('h3',null,'공정별 투입 비율')),h('div',{class:'empty',text:'저장된 작업일보가 없습니다.'})),
-        h('div',{class:'hcard'},h('div',{class:'hh'},h('h3',null,`미해결 이슈 (${st.open.length})`),more('#issues')),st.open.length?iss:h('div',{class:'empty',text:'미해결 이슈가 없습니다.'}))),
-      h('div',{class:'hcard'},h('div',{class:'hh'},h('h3',null,'최근 작업일보'),more('#manpower')),ks.length?recent:h('div',{class:'empty',text:'저장된 작업일보가 없습니다.'})));
+        h('div',{class:'hcard'},h('div',{class:'hh'},h('h3',null,'최근 작업일보'),more('#manpower')),ks.length?recent:h('div',{class:'empty',text:'저장된 작업일보가 없습니다.'})),
+        h('div',{class:'hcard'},h('div',{class:'hh'},h('h3',null,`미해결 이슈 (${st.open.length})`),more('#issues')),st.open.length?iss:h('div',{class:'empty',text:'미해결 이슈가 없습니다.'}))));
     // 오른쪽: 바로가기 + 업무 메뉴
     const lk=h('div',{class:'tiles'},...links().map(l=>{const t=tile(l.icon||'i-link',l.name,l.color||LINK_COLORS[0],()=>openLink(l),safeUrl(l.url)?null:h('em',{class:'need',text:'주소 입력'}));
         t.title=safeUrl(l.url)||'눌러서 주소를 입력하세요';t.oncontextmenu=e=>{e.preventDefault();editLink(l);};return t;}),

@@ -233,7 +233,9 @@ form.dlg h3{margin:0;font-size:17px}
 .chart .ctr1{fill:var(--ink);font-size:22px;font-weight:700} .chart .ctr2{fill:var(--muted);font-size:11px}
 .lgd{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--ink);align-items:center}
 .lgd i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px} .lgd i.ln{height:0;border-top:2px dashed var(--ink);border-radius:0;width:16px}
-.dn{display:grid;grid-template-columns:150px minmax(0,1fr);gap:14px;align-items:center}
+.mx{display:grid;grid-template-columns:minmax(0,1fr) 230px;gap:18px;align-items:start} .mx.one{grid-template-columns:minmax(0,1fr)} .mx .lgd{margin-top:8px}
+.dn{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;justify-items:center;border-left:1px solid var(--line);padding-left:18px} .dn ul{width:100%}
+@media (max-width:900px){.mx{grid-template-columns:minmax(0,1fr)}.dn{border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:12px}}
 .dn ul{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:12px} .dn li{display:grid;grid-template-columns:auto 1fr auto;gap:6px;align-items:center}
 .dn li i{width:10px;height:10px;border-radius:3px} .dn li small{grid-column:2/-1;color:var(--muted)}
 .alerts{display:grid;gap:6px} .alerts div{display:flex;gap:8px;align-items:flex-start;font-size:13px}
@@ -454,6 +456,6 @@ ol.steps code{font-family:var(--mono);background:var(--soft);padding:0 4px;borde
 <script src="lib/pdf.worker.min.js?v=feabdf3097" integrity="sha384-SnzOobpRMLXZ52iJvZm/C0fYw0OQemTXzTjIsdsfMcrCtCEe9qgzxTd3RSklO5x2" crossorigin="anonymous"></script>
 <script src="sec.js?v=102c355231" integrity="sha384-xodPhcAuU/GMNut6pfoSCVIyyyD0SBdwfj5/w2vvqrQHIImWcvxQVADo9dwL8rZT" crossorigin="anonymous"></script>
 <script src="meeting.js?v=501893f172" integrity="sha384-RyrcImG3h7iLftsmCpIDfvQicBgrEHOQgLrPwet3KxcF4Hlan2X8euikdNt/YeuJ" crossorigin="anonymous"></script>
-<script src="app.js?v=6b3b32afce" integrity="sha384-WXaopYGy3t2imJh8I3XQLBSfRGrby2d0EsK+BlWCj3pMlgMjP/278rYZDNWIVBIw" crossorigin="anonymous"></script>
+<script src="app.js?v=63aedef99c" integrity="sha384-x1LKOl2QJzvmd9/yy97jL4xnJDmRaPL90LN99ivEc38HAzoUrZ7n1Sf23KfWnXak" crossorigin="anonymous"></script>
 </body>
 </html>
