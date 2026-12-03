@@ -226,9 +226,10 @@
   /* ---------------- 회의록 수신함 ----------------
      태블릿이 구글 드라이브 등으로 올린 "전달 파일"(이미 PC 공개키로 암호화된 .txt)을 읽는 곳.
      기본: 저장 폴더 안 "회의록/수신함". 따로 고른 폴더(예: 구글 드라이브 안 폴더)도 쓸 수 있음.
-     이 폴더에서는 .txt 파일 목록·읽기·지우기만 하고, 다른 파일은 건드리지 않음 */
+     이 폴더에서는 .txt(또는 확장자 없는) 파일 목록·읽기와, 가져온 전달 파일 지우기만 함. 다른 파일은 건드리지 않음 */
   var INBOX_KEY = "inboxHandle", inboxDir = null, INBOX_MAX = 20 * 1024 * 1024;
-  function okInboxName(n){ if(typeof n !== "string" || !/^[^\/\\:*?"<>|\u0000-\u001f]{1,200}\.txt$/i.test(n) || /^\./.test(n)) throw new Error("잘못된 파일 이름"); return n; }
+  // 드라이브가 확장자를 떼고 저장하는 경우가 있어 "확장자 없음" 또는 .txt 를 받음 (내용 첫 줄로 다시 확인)
+  function okInboxName(n){ if(typeof n !== "string" || !/^[^\/\\:*?"<>|\u0000-\u001f]{1,200}$/.test(n) || /^[.~]/.test(n) || (/\.[A-Za-z0-9]{1,6}$/.test(n) && !/\.txt$/i.test(n))) throw new Error("잘못된 파일 이름"); return n; }
   async function inboxState(){
     need();
     if(mode !== "fs") return { kind:"none" };

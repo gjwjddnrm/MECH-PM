@@ -301,7 +301,7 @@ async function sendRec(r){
   const d=new Date(),name=`회의록_${r.date}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}_${r.id.slice(-4)}.txt`;
   const file=new File([text],name,{type:'text/plain'});let msg='보냈습니다. 드라이브에 올라가면 PC 화면에 곧 나타납니다.';
   try{
-    if(navigator.canShare&&navigator.canShare({files:[file]}))await navigator.share({files:[file],title:'회의록 전달 파일'});
+    if(navigator.canShare&&navigator.canShare({files:[file]}))await navigator.share({files:[file]});   // title 을 넣으면 드라이브가 그것을 파일 이름으로 씀
     else{download(name,text,'text/plain');msg='전달 파일을 내려받았습니다. 구글 드라이브의 수신 폴더에 올려 주세요.';}
   }catch(e){if(e.name==='AbortError'){setStatus('보내기를 취소했습니다.',3000);return;}
     download(name,text,'text/plain');msg='공유 창을 열지 못해 파일로 내려받았습니다. 구글 드라이브의 수신 폴더에 올려 주세요.';}
@@ -483,9 +483,9 @@ function linkPane(p){
           st?.kind==='custom'?h('button',{onclick:async()=>{await Sec.inbox.reset();await scanInbox(true);refresh();}},'기본 폴더로 되돌리기'):h('button',{onclick:()=>scanInbox(true)},'지금 확인')),
         ib.err?h('div',{class:'warnbox',text:ib.err}):null);
       recv.append(box);}
-    const imp=h('input',{type:'file',accept:'.txt,text/plain',multiple:true,hidden:true,onchange:e=>{const fs2=[...e.target.files];e.target.value='';if(fs2.length)importFiles(fs2);}});
+    const imp=h('input',{type:'file',multiple:true,hidden:true,onchange:e=>{const fs2=[...e.target.files];e.target.value='';if(fs2.length)importFiles(fs2);}});
     if(Sec.hasFS)recv.append(pdfOutBox());
-    recv.append(imp,h('button',{onclick:()=>imp.click()},'전달 파일 직접 가져오기 (.txt)'));
+    recv.append(imp,h('button',{onclick:()=>imp.click()},'전달 파일 직접 가져오기'));
     const re=h('button',{class:'ghost'},'받기 열쇠 새로 만들기');armed(re,'받기 열쇠 새로 만들기','한 번 더 누르면 새 열쇠 — 태블릿을 다시 연결해야 합니다',makeRecvKey);recv.append(re);}
   // 보내는 쪽 (태블릿)
   const send=h('div',{class:'card'},h('h3',null,'② 태블릿에서 보내기',h('span',{class:'chip '+(M.link?'c-ok':'c-mute'),text:M.link?'PC와 연결됨':'연결 안 됨'})));
