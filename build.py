@@ -13,6 +13,16 @@ def sri(m):
     print(f'{src}: sha384-{d[:16]}…')
     v = hashlib.sha256(f.read_bytes()).hexdigest()[:10]  # 내용이 바뀌면 주소도 바뀜 → 예전 캐시와 섞이지 않음
     return f'<script src="{src}?v={v}" integrity="sha384-{d}" crossorigin="anonymous"></script>'
+# app.js 가 필요할 때만 불러오는 도구(글자 판독 등)의 지문을 app.js 안에 넣음 → app.js 지문에도 함께 묶임
+LAZY = ['lib/ocr/tesseract.min.js', 'lib/ocr/worker.min.js', 'lib/ocr/tesseract-core-simd-lstm.wasm.js',
+        'lib/ocr/tesseract-core-lstm.wasm.js', 'lib/ocr/kor.traineddata.gz', 'lib/pdf-lib.min.js']
+def b64sri(p): return 'sha384-' + base64.b64encode(hashlib.sha384((root / p).read_bytes()).digest()).decode()
+app = root / 'app.js'
+a = app.read_text(encoding='utf-8')
+m = ',\n'.join(f"  '{p}':'{b64sri(p)}'" for p in LAZY)
+a2, n = re.subn(r'/\*LIB-SRI\*/\{.*?\}/\*END-LIB-SRI\*/', lambda _: '/*LIB-SRI*/{\n' + m + '\n}/*END-LIB-SRI*/', a, flags=re.S)
+if n != 1: sys.exit('app.js: LIB-SRI 자리를 찾지 못했습니다')
+app.write_text(a2, encoding='utf-8'); print(f'app.js: 지연 로딩 도구 {len(LAZY)}개 지문 갱신')
 for page in PAGES:
     html = root / page
     s = html.read_text(encoding='utf-8')

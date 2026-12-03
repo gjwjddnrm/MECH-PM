@@ -88,10 +88,10 @@ MODULES.push({
       const list=h('ul',{class:'recs'});
       for(const k of ks){const r=S.reports[k];
         list.append(h('li',null,h('input',{type:'checkbox',checked:S.checked.has(k),'aria-label':k+' 선택',onchange:e=>{e.target.checked?S.checked.add(k):S.checked.delete(k);}}),
-          h('div',{class:'m',onclick:()=>openReport(k)},h('b',{class:'num',text:`${k} (${DOW[parse(k).getDay()]})`}),h('span',{text:`${reportCount(r)}명 · 공수 ${fmt(reportGongsu(r))} · ${r.file?(r.fileName||'원본 PDF'):(r.fileName?r.fileName+' (원본 없음)':'직접 입력')}`})),
-          h('div',{style:'display:flex'},r.file?h('button',{class:'ghost',title:'원본 PDF 열기',onclick:()=>openOriginal(r.file)},'원본'):null,h('button',{class:'ghost',onclick:()=>openReport(k)},'수정'))));}
+          h('div',{class:'m',onclick:()=>openReport(k)},h('b',{class:'num',text:`${k} (${DOW[parse(k).getDay()]})`}),h('span',{text:`${reportCount(r)}명 · 공수 ${fmt(reportGongsu(r))} · ${repFiles(r).length?repFiles(r).map(f=>f.name||'원본 PDF').join(', '):(r.fileName?r.fileName+' (원본 없음)':'직접 입력')}`})),
+          h('div',{style:'display:flex'},...repFiles(r).map((f,fi,a)=>h('button',{class:'ghost',title:'원본 PDF 열기: '+(f.name||''),onclick:()=>openOriginal(f.path)},a.length>1?(f.process||'원본'+(fi+1)):'원본')),h('button',{class:'ghost',onclick:()=>openReport(k)},'수정'))));}
       const del=h('button',{class:'danger block'},'체크한 기록 삭제');
-      armed(del,'체크한 기록 삭제','한 번 더 누르면 삭제합니다',async()=>{for(const k of [...S.checked]){const f=S.reports[k]?.file;if(await save(async()=>{await Sec.remove(P.report(k));if(f)await Sec.remove(f);})){delete S.reports[k];S.checked.delete(k);}}refresh();});
+      armed(del,'체크한 기록 삭제','한 번 더 누르면 삭제합니다',async()=>{for(const k of [...S.checked]){const fs=repFiles(S.reports[k]||{});if(await save(async()=>{await Sec.remove(P.report(k));for(const f of fs)await Sec.remove(f.path);})){delete S.reports[k];S.checked.delete(k);}}refresh();});
       p.append(h('div',{class:'card'},h('h3',null,h('span',null,`저장된 기록 ( ${ks.length} 건 )`),h('input',{type:'month',value:S.month,style:'width:auto',oninput:e=>{S.month=e.target.value||TODAY.slice(0,7);refresh();}})),
         ks.length?h('div',{class:'row2'},h('button',{onclick:()=>{ks.forEach(k=>S.checked.add(k));refresh();}},'전체 선택'),h('button',{onclick:()=>{S.checked.clear();refresh();}},'선택 해제')):null,
         ks.length?list:h('div',{class:'empty',text:Object.keys(S.reports).length?'이 달에 저장된 작업일보가 없습니다.':'아직 저장된 기록이 없어요. 작업일보를 올리거나 [새로 작성] 후 "새 기록 저장"을 눌러 주세요.'}),
@@ -148,15 +148,16 @@ function aggregate(keys){const proc={},people={};let tot=0,totG=0;
     const nm=(e.name||'').trim();if(!nm)continue;const P=people[nm]=people[nm]||{name:nm,procs:{},trades:{},byDay:{},days:0,g:0};
     if(!P.byDay[k]){P.days++;P.byDay[k]={g:0,p};}P.byDay[k].g+=Number(e.gongsu)||0;P.byDay[k].p=p;P.g+=Number(e.gongsu)||0;P.procs[p]=(P.procs[p]||0)+1;if(e.trade)P.trades[e.trade]=1;}
   return{proc,people,tot,totG};}
+function repFiles(r){return Array.isArray(r.files)?r.files.filter(f=>f&&f.path):(r.file?[{path:r.file,name:r.fileName||'',process:''}]:[]);}
 function newDraft(){S.drafts.push({date:TODAY,file:'',entries:[{name:'',process:'',trade:'',gongsu:1,count:1}],notes:''});}
-function openReport(k){const r=S.reports[k];S.drafts=S.drafts.filter(d=>d.origDate!==k);S.drafts.unshift({date:k,origDate:k,file:r.file||'',fileName:r.fileName||'',entries:(r.entries||[]).map(e=>({...e})),notes:''});openTab('direct');}
+function openReport(k){const r=S.reports[k];S.drafts=S.drafts.filter(d=>d.origDate!==k);S.drafts.unshift({date:k,origDate:k,files:repFiles(r),fileName:r.fileName||'',entries:(r.entries||[]).map(e=>({...e})),notes:''});openTab('direct');}
 async function openOriginal(path){try{const f=await Sec.readBlob(path,'application/pdf');if(!f){setStatus('원본 PDF를 찾지 못했습니다.',4000);return;}
   const url=URL.createObjectURL(f);const w=window.open(url,'_blank','noopener');if(!w)download('원본.pdf',f,'application/pdf');setTimeout(()=>URL.revokeObjectURL(url),60000);}catch(e){setStatus(e.message);}}
 function draftCard(d,di){
   const cnt=()=>`${d.entries.reduce((s,e)=>s+(Number(e.count)||1),0)}명`;
   const chip=h('span',{class:'chip c-info',text:cnt()});
   const t=h('table',{class:'edit'},h('thead',null,h('tr',null,...['#','성명','공정','직종','공수','인원',''].map(x=>h('th',{text:x})))));const tb=h('tbody');
-  d.entries.forEach((e,ei)=>{const mk=(k,type,attrs)=>h('td',null,h('input',Object.assign({type:type||'text',value:e[k]??'',id:`d${di}_${ei}_${k}`,oninput:ev=>{e[k]=type==='number'?Number(ev.target.value):ev.target.value;chip.textContent=cnt();}},attrs||{})));
+  d.entries.forEach((e,ei)=>{const mk=(k,type,attrs)=>h('td',null,h('input',Object.assign({type:type||'text',class:e._chk&&(k==='name'||k==='trade')?'chk':'',value:e[k]??'',id:`d${di}_${ei}_${k}`,oninput:ev=>{e[k]=type==='number'?Number(ev.target.value):ev.target.value;if(k==='name'){e._chk=false;ev.target.classList.remove('chk');}chip.textContent=cnt();}},attrs||{})));
     const proc=mk('process','text',{placeholder:'배관'});proc.firstChild.setAttribute('list','procList');
     tb.append(h('tr',null,h('td',{class:'n',text:ei+1}),mk('name','text',{placeholder:'(이름 없음)'}),proc,mk('trade'),mk('gongsu','number',{step:'0.5',min:'0',style:'width:62px'}),mk('count','number',{step:'1',min:'1',style:'width:54px'}),
       h('td',null,h('button',{class:'ghost','aria-label':'이 줄 삭제',title:'이 줄 삭제',onclick:()=>{d.entries.splice(ei,1);refresh();}},'✕'))));});
@@ -164,29 +165,40 @@ function draftCard(d,di){
   const prev=Object.keys(S.reports).filter(k=>k<(d.date||TODAY)).sort().pop();
   return h('div',{class:'card'},h('h3',null,h('span',null,d.origDate?'작업일보 수정':'새 작업일보'),chip),
     h('div',{style:'display:flex;gap:8px;align-items:center;flex-wrap:wrap'},h('label',{class:'f',style:'display:flex;gap:6px;align-items:center'},'작업일자',h('input',{type:'date',value:d.date,id:'dDate'+di,style:'width:auto',onchange:e=>{d.date=e.target.value;refresh();}})),
-      !d.date?h('span',{class:'chip c-bad',text:'날짜를 입력하세요'}):(S.reports[d.date]&&d.date!==d.origDate)?h('span',{class:'chip c-warn',text:'이미 저장된 날짜 · 저장 시 덮어씀'}):null,
+      !d.date?h('span',{class:'chip c-bad',text:'날짜를 입력하세요'}):(S.reports[d.date]&&d.date!==d.origDate)?h('span',{class:'chip c-warn',text:'이미 저장된 날짜 · 같은 공정은 바꾸고 다른 공정은 합침'}):null,
       d.fileName?h('span',{class:'chip c-mute',text:d.fileName}):null),
     d.notes?h('div',{class:'hint',text:d.notes}):null,
+    d.preview&&d.preview.length?h('details',{class:'scanprev'},h('summary',{text:'원본 스캔 그림 보기 (이름 확인용)'}),...d.preview.map(u=>/^data:image\/jpeg;base64,/.test(u)?h('img',{src:u,alt:'스캔 원본'}):null)):null,
     h('div',{class:'scroll'},t),
     h('div',{class:'row2'},h('button',{onclick:()=>{const l=d.entries[d.entries.length-1]||{};d.entries.push({name:'',process:l.process||'',trade:'',gongsu:1,count:1});refresh();}},'+ 줄 추가'),
       h('button',{disabled:!prev,title:prev?`${prev} 명단을 그대로 가져옵니다`:'',onclick:()=>{d.entries=(S.reports[prev].entries||[]).map(e=>({...e}));refresh();}},prev?`전날(${md(prev)}) 명단 불러오기`:'이전 기록 없음')),
     h('div',{class:'fa'},h('button',{class:'ghost',onclick:()=>{S.drafts.splice(di,1);refresh();}},'버리기'),h('button',{class:'primary',disabled:!d.date||!d.entries.length,onclick:e=>saveDraft(d,e.target)},'이 날짜 저장')));
 }
-async function saveDraft(d,btn){
+async function saveDraft(d,btn,quiet){
   if(!d.date)return false;if(btn)btn.disabled=true;
   const entries=d.entries.filter(e=>(e.name||'').trim()||(e.process||'').trim()).map(e=>({name:(e.name||'').trim(),process:(e.process||'').trim()||'미분류',trade:(e.trade||'').trim(),gongsu:Number(e.gongsu)||0,count:Math.max(1,Math.round(Number(e.count)||1))}));
-  let file=d.file||'';
+  // 같은 날짜에 이미 다른 기록이 있으면(다른 공종의 일보 등) 같은 공정 줄만 바꾸고 나머지는 합침
+  const old=S.reports[d.date],merge=old&&d.origDate!==d.date;
+  const procs=new Set(entries.map(e=>e.process));let files=[...(d.files||(d.file?[{path:d.file,name:d.fileName||'',process:''}]:[]))],gone=[],all=entries;
+  if(merge){all=(old.entries||[]).filter(e=>!procs.has(e.process)).concat(entries);
+    for(const f of repFiles(old))(f.process&&f.process.split(',').every(p=>procs.has(p))?gone:files).push(f);}
+  const rec={date:d.date,files:null,file:'',fileName:'',entries:all,savedAt:new Date().toISOString()};
   const ok=await save(async()=>{
-    if(d.fileObj&&!file){file=`원본PDF/${d.date.slice(0,4)}/${d.date}_${uid()}`;await Sec.writeBlob(file,d.fileObj);}
-    await Sec.writeJSON(P.report(d.date),{date:d.date,file,fileName:d.fileName||'',entries,savedAt:new Date().toISOString()});
+    if(d.fileObj&&!d.savedPath){const path=`원본PDF/${d.date.slice(0,4)}/${d.date}_${uid()}`;await Sec.writeBlob(path,await extractPages(d.fileObj,d.pages,d.pageCount));d.savedPath=path;}
+    if(d.savedPath&&!files.some(f=>f.path===d.savedPath))files.push({path:d.savedPath,name:d.fileName||'',process:[...procs].join(',')});
+    rec.files=files;rec.file=files[0]?.path||'';rec.fileName=files.map(f=>f.name).filter(Boolean).join(', ');
+    await Sec.writeJSON(P.report(d.date),rec);
+    for(const f of gone)await Sec.remove(f.path);
     if(d.origDate&&d.origDate!==d.date)await Sec.remove(P.report(d.origDate));
-  },`${d.date} 작업일보 ${entries.reduce((s,e)=>s+e.count,0)}명 저장했습니다.`);
+  },quiet?'':`${d.date} 작업일보 ${all.reduce((s,e)=>s+e.count,0)}명 저장했습니다.`);
   if(!ok){if(btn)btn.disabled=false;return false;}
   if(d.origDate&&d.origDate!==d.date)delete S.reports[d.origDate];
-  S.reports[d.date]={date:d.date,file,fileName:d.fileName||'',entries,savedAt:new Date().toISOString()};
-  const i=S.drafts.indexOf(d);if(i>=0)S.drafts.splice(i,1);S.month=d.date.slice(0,7);if(!S.drafts.length)S.tab.manpower='load';refresh();return true;
+  S.reports[d.date]=rec;
+  const i=S.drafts.indexOf(d);if(i>=0)S.drafts.splice(i,1);S.month=d.date.slice(0,7);if(!S.drafts.length)S.tab.manpower='load';if(!quiet)refresh();return true;
 }
-async function saveAllDrafts(){for(const d of [...S.drafts])if(d.date&&d.entries.length)await saveDraft(d,null);}
+async function saveAllDrafts(){const list=S.drafts.filter(d=>d.date&&d.entries.length);let n=0,i=0;
+  for(const d of list){progMsg(`저장 중… ${++i}/${list.length}`);setStatus(`저장 중… ${i}/${list.length}`);if(await saveDraft(d,null,true))n++;}
+  progMsg('');refresh();setStatus(`${n}개 날짜를 저장했습니다.${S.drafts.length?` 남은 ${S.drafts.length}건은 날짜를 확인해 주세요.`:''}`,6000);}
 function exportCsv(){const ym=S.month,dates=monthDays(ym),keys=dates.filter(k=>S.reports[k]);const {people}=aggregate(keys);
   const esc=v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
   const rows=[['일자','요일','성명','공정','직종','공수','인원']];
@@ -210,8 +222,8 @@ async function readPdf(file){
   for(let i=1;i<=doc.numPages;i++){const pg=await doc.getPage(i);const tc=await pg.getTextContent();
     const items=tc.items.filter(it=>it.str&&it.str.trim()).map(it=>({x:it.transform[4],y:it.transform[5],w:it.width||0,s:it.str.trim()}));
     const rows=[];for(const it of items){let r=rows.find(r=>Math.abs(r.y-it.y)<3);if(!r){r={y:it.y,items:[]};rows.push(r);}r.items.push(it);}
-    rows.sort((a,b)=>b.y-a.y);rows.forEach(r=>{r.items.sort((a,b)=>a.x-b.x);r.text=r.items.map(i=>i.s).join(' ');});pages.push(rows);}
-  return pages;}
+    rows.sort((a,b)=>b.y-a.y);rows.forEach(r=>{r.items.sort((a,b)=>a.x-b.x);r.text=r.items.map(i=>i.s).join(' ');});pages.push(rows);pg.cleanup();}
+  pages.doc=doc;return pages;}
 function parsePage(rows){
   const entries=[];const isName=s=>/^[가-힣]{2,4}$/.test(s)&&!NOT_NAME.has(s)&&!PROC_WORDS.some(w=>s.includes(w))&&!TRADE_RE.test(s);
   const procOf=s=>{const w=PROC_WORDS.find(w=>s.includes(w));return w?s.replace(/\s/g,'').slice(0,12):'';};
@@ -245,6 +257,168 @@ function parsePage(rows){
       entries.push({name:s,process:p||carry||'',trade:tr,gongsu:gs??1,count:1});}}
   return{entries,how:'줄 단위 이름 찾기'};
 }
+/* ======================= 스캔본 판독 (OCR · 이 컴퓨터 안에서만) =======================
+   글자가 없는 스캔 PDF는 쪽마다 그림으로 그려서 표의 칸(날짜·출력인원·성명·직종)을 잘라 읽습니다.
+   읽기 도구(tesseract.js·한글 학습자료)는 lib/ocr/ 에 함께 있고, 쓰기 전에 SHA-384 지문을 확인합니다. */
+const LIB_SRI=/*LIB-SRI*/{
+  'lib/ocr/tesseract.min.js':'sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F',
+  'lib/ocr/worker.min.js':'sha384-zxn+VqofFzXpH99dUb3fa4ywoSBQJPy6/6oEaJHPlblZXr53a0g1Jl6720vgSzB7',
+  'lib/ocr/tesseract-core-simd-lstm.wasm.js':'sha384-YM1G+zaWYy9VSRP2C101LCgzh7n3Hqb6OEm9qDoZYgCADsni3nnECskC3WialQB7',
+  'lib/ocr/tesseract-core-lstm.wasm.js':'sha384-EKWY5JDwphQoyxhvYU7eaCcyQ0EdV6fZK3L2vzfZcv2ichRdNd6pSnyWPNv6fMuR',
+  'lib/ocr/kor.traineddata.gz':'sha384-eu5snZFsM5k2sw9qIbInzlwT0ctyneHIJ2+uJlScAs2VRmaudZyp8BOZ3nfUYNVO',
+  'lib/pdf-lib.min.js':'sha384-weMABwrltA6jWR8DDe9Jp5blk+tZQh7ugpCsF3JwSA53WZM9/14PjS5LAJNHNjAI'
+}/*END-LIB-SRI*/;
+const loadedScripts={};
+function loadScript(src){if(loadedScripts[src])return loadedScripts[src];const sri=LIB_SRI[src];if(!sri)return Promise.reject(new Error(src+' 지문 없음'));
+  return loadedScripts[src]=new Promise((res,rej)=>{const s=document.createElement('script');s.src=src+'?v='+encodeURIComponent(sri.slice(7,17));s.integrity=sri;s.crossOrigin='anonymous';
+    s.onload=()=>res();s.onerror=()=>{delete loadedScripts[src];rej(new Error('도구를 불러오지 못했습니다 (Ctrl+F5 후 다시 시도): '+src));};document.head.append(s);});}
+async function verifyFile(src){const sri=LIB_SRI[src];const buf=await (await fetch(src,{cache:'no-cache'})).arrayBuffer();
+  const d=btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-384',buf))));if('sha384-'+d!==sri)throw new Error('읽기 도구 파일이 바뀌어 있어 사용을 멈췄습니다: '+src);}
+async function ocrWorker(){
+  await loadScript('lib/ocr/tesseract.min.js');
+  for(const f of ['lib/ocr/worker.min.js','lib/ocr/tesseract-core-simd-lstm.wasm.js','lib/ocr/tesseract-core-lstm.wasm.js','lib/ocr/kor.traineddata.gz'])await verifyFile(f);
+  return Tesseract.createWorker('kor',1,{workerPath:'lib/ocr/worker.min.js',corePath:'lib/ocr',langPath:'lib/ocr',workerBlobURL:false,cacheMethod:'none',gzip:true});}
+
+/* 그레이 이미지 도구 */
+function toGray(cv){const W=cv.width,H=cv.height,d=cv.getContext('2d',{willReadFrequently:true}).getImageData(0,0,W,H).data,g=new Uint8Array(W*H);
+  for(let i=0,j=0;i<g.length;i++,j+=4)g[i]=(d[j]*77+d[j+1]*150+d[j+2]*29)>>8;return{g,W,H};}
+const DARK=170;
+function linesH(G,x0,x1,ratio){const {g,W,H}=G;x0=Math.max(0,x0|0);x1=Math.min(W,x1|0);const n=x1-x0,out=[];
+  for(let y=1;y<H-1;y++){let c=0;const a=(y-1)*W,b=y*W,e=(y+1)*W;for(let x=x0;x<x1;x++)if(g[a+x]<DARK||g[b+x]<DARK||g[e+x]<DARK)c++;
+    if(c>ratio*n&&(!out.length||y-out[out.length-1]>3))out.push(y);}return out;}
+function colsV(G,y0,y1,xa,xb,ratio){const {g,W}=G;const n=y1-y0,out=[];for(let x=Math.max(1,xa|0);x<xb;x++){let c=0;for(let y=y0;y<y1;y++){const i=y*W+x;if(g[i]<DARK||g[i-1]<DARK||g[i+1]<DARK)c++;}if(c>ratio*n)out.push(x);}return out;}
+const snapTo=(v,L,tol)=>{let best=null;for(const y of L)if(best==null||Math.abs(y-v)<Math.abs(best-v))best=y;return best!=null&&Math.abs(best-v)<=tol?{v:best,hit:true}:{v,hit:false};};
+/* 칸을 잘라 표 선을 지우고 글자 부분만 흰 여백과 함께 캔버스로 돌려줌 (빈칸이면 null) */
+function cellImage(G,[X0,Y0,X1,Y1],minInk){const {g,W}=G;X0=Math.max(0,X0|0);Y0=Math.max(0,Y0|0);X1=Math.min(G.W,X1|0);Y1=Math.min(G.H,Y1|0);const w=X1-X0,hh=Y1-Y0;if(w<8||hh<8)return null;
+  const c=new Uint8Array(w*hh);for(let y=0;y<hh;y++)for(let x=0;x<w;x++)c[y*w+x]=g[(Y0+y)*W+X0+x];
+  const rowD=y=>{let n=0;for(let x=0;x<w;x++)if(c[y*w+x]<DARK)n++;return n/w;},colD=x=>{let n=0;for(let y=0;y<hh;y++)if(c[y*w+x]<DARK)n++;return n/hh;};
+  const wr=new Uint8Array(hh),wc=new Uint8Array(w);
+  for(let y=0;y<hh;y++){const r=rowD(y),edge=y<hh*.25||y>hh*.75;if(r>.8||(edge&&r>.15)){wr[y]=1;if(y>0)wr[y-1]=1;if(y<hh-1)wr[y+1]=1;}}
+  for(let x=0;x<w;x++){if(colD(x)>.8){wc[x]=1;if(x>0)wc[x-1]=1;if(x<w-1)wc[x+1]=1;}}
+  const m=3;let ink=0,ya=1e9,yb=-1,xa=1e9,xb=-1;
+  for(let y=0;y<hh;y++)for(let x=0;x<w;x++){const i=y*w+x;if(wr[y]||wc[x]||y<m||y>=hh-m||x<m||x>=w-m){c[i]=255;continue;}if(c[i]<DARK){ink++;if(y<ya)ya=y;if(y>yb)yb=y;if(x<xa)xa=x;if(x>xb)xb=x;}}
+  if(ink<minInk||yb-ya<8||xb-xa<8)return null;
+  ya=Math.max(0,ya-3);xa=Math.max(0,xa-3);yb=Math.min(hh-1,yb+3);xb=Math.min(w-1,xb+3);const P=14,cw=xb-xa+1+2*P,ch=yb-ya+1+2*P;
+  const cv=document.createElement('canvas');cv.width=cw;cv.height=ch;const ctx=cv.getContext('2d');const im=ctx.createImageData(cw,ch);im.data.fill(255);
+  for(let y=ya;y<=yb;y++)for(let x=xa;x<=xb;x++){const v=c[y*w+x]>200?255:c[y*w+x],j=((y-ya+P)*cw+(x-xa+P))*4;im.data[j]=im.data[j+1]=im.data[j+2]=v;}
+  ctx.putImageData(im,0,0);return cv;}
+
+/* 양식: T.B.M 및 안전교육 일지 (하루 한 장 · 출력인원 표 좌우 16줄)
+   좌표 단위 = 기준 해상도(A4 너비 827)에서 표 바깥선 왼쪽·위 기준 픽셀 */
+const TPL_TBM={id:'tbm',name:'T.B.M 및 안전교육 일지',FW:619,FH:921,
+  fields:{company:[80,312,0,23],process:[80,312,23,45],date:[80,619,45,68],count:[80,619,68,90]},
+  rowsTop:494,rowH:22.5,rows:16,halves:[{trade:[75,149],name:[149,223]},{trade:[385,459],name:[459,533]}]};
+function layoutTBM(G,force){const {W,H}=G,s=W/827,T=TPL_TBM;
+  const full=linesH(G,.15*W,.85*W,.6);
+  let top=full.find(y=>y>.11*H&&y<.18*H);if(top==null){if(!force)return null;top=164*s;}
+  const bot=[...full].reverse().find(y=>y>.86*H&&y<.95*H);
+  let sc=bot?(bot-top)/T.FH:s*1.0045;if(sc<s*.9||sc>s*1.1){if(!force)return null;sc=s*1.0045;}
+  // 양식 확인: 머리 칸(업체·공종·날짜·인원) 가로선이 제자리에 있는지
+  let hits=0;for(const r of [23,45,68,90])if(snapTo(top+r*sc,full,5*sc).hit)hits++;
+  if(!force&&!(hits>=3||(bot&&hits>=2)))return null;
+  const L=colsV(G,top,Math.min(H-1,top+(T.FH*sc|0)),.08*W,.16*W,.4);const left=L.length?L[0]:104*s;
+  const lt=linesH(G,left+5*sc,left+300*sc,.7);const all=[...new Set([...full,...lt])].sort((a,b)=>a-b);
+  const Y=r=>snapTo(top+r*sc,all,6*sc).v,X=r=>left+r*sc;
+  const rect=(x0,x1,y0,y1)=>[X(x0)+4,Y(y0)+3,X(x1)-4,Y(y1)-3];
+  const out={sc,top,left,fields:{},rows:[]};
+  for(const [k,[x0,x1,y0,y1]] of Object.entries(T.fields))out.fields[k]=rect(x0,x1,y0,y1);
+  for(const hf of T.halves)for(let r=0;r<T.rows;r++){const y0=T.rowsTop+r*T.rowH;out.rows.push({trade:rect(...hf.trade,y0,y0+T.rowH),name:rect(...hf.name,y0,y0+T.rowH),r});}
+  return out;}
+/* 표 부분 미리보기 그림 (확인용) */
+function previewTBM(cv,lay,lastRow){const sc=lay.sc,x=lay.left,y0=lay.top,y1=lay.top+(TPL_TBM.rowsTop+TPL_TBM.rowH*(Math.max(lastRow,1)+1)+2)*sc,w=TPL_TBM.FW*sc;
+  const head=[y0,y0+92*sc],tab=[lay.top+(TPL_TBM.rowsTop-24)*sc,y1];const k=Math.min(1,760/w),ph=(head[1]-head[0]+tab[1]-tab[0])*k;
+  const o=document.createElement('canvas');o.width=w*k|0;o.height=ph|0;const c=o.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,o.width,o.height);
+  c.drawImage(cv,x,head[0],w,head[1]-head[0],0,0,w*k,(head[1]-head[0])*k);c.drawImage(cv,x,tab[0],w,tab[1]-tab[0],0,(head[1]-head[0])*k,w*k,(tab[1]-tab[0])*k);
+  return o.toDataURL('image/jpeg',.7);}
+
+/* 글자 보정: 자주 나온 이름·직종과 한 글자만 다르면 그쪽으로 */
+const hangul=s=>(s||'').replace(/[^가-힣/ ]/g,'').replace(/\s+/g,' ').trim();
+function lev(a,b){const d=Array.from({length:a.length+1},(_,i)=>[i]);for(let j=1;j<=b.length;j++)d[0][j]=j;
+  for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return d[a.length][b.length];}
+// 한글을 자모(초성·중성·종성)로 풀어 비교 → '전기소작'과 '전기소장'은 1 차이
+const jamo=s=>{const o=[];for(const ch of s){const c=ch.charCodeAt(0)-0xAC00;if(c>=0&&c<11172){o.push('L'+Math.floor(c/588),'V'+Math.floor(c%588/28));if(c%28)o.push('T'+c%28);}else o.push(ch);}return o;};
+const jd=(a,b)=>lev(jamo(a),jamo(b));
+const near=(a,b)=>jd(a,b)<=Math.max(1,Math.round(jamo(b).length*.2));
+const TRADE_VOCAB=['현장대리인','공무','현장소장','전기소장','기계소장','소방소장','설비소장','통신소장','안전관리자','관리자','반장','작업반장','팀장','기공','조공','배관공','용접공','덕트공','보온공','설비공','위생공','전공','전기공','통신공','신호수','보통인부','특별인부','기능공','소방전기','소방기계','소방설비','화기감시자','유도원','기사','인부','양중','배관','덕트','보온','용접'];
+function fixTrade(t){t=hangul(t);if(!t)return t;
+  return t.split(/([/ ])/).map(seg=>{if(seg==='/'||seg===' '||!seg||TRADE_VOCAB.includes(seg))return seg;
+    let best=null,bd=99;for(const v of TRADE_VOCAB){const dd=jd(seg,v);if(dd<bd){bd=dd;best=v;}}
+    return best&&bd<=Math.max(1,Math.round(jamo(best).length*.3))?best:seg;}).join('');}
+/* 이름: 같은 묶음에서 훨씬 자주 나온 이름과 자모 1~2개만 다르면(또는 한 글자 빠졌으면) 그 이름으로 */
+function fixName(n,freq){const f=freq[n]||0;let best=null,bs=-Infinity;
+  for(const [k,c] of Object.entries(freq)){if(k===n||c<3||c<f*3)continue;
+    const ok=near(n,k)||(c>=10&&c>=f*8&&[...n].length===[...k].length&&[...n].length>=3&&jd(n,k)<=2)||([...n].length>=2&&[...k].length===[...n].length+1&&k.includes(n));
+    if(ok){const sc=c-jd(n,k)*100;if(sc>bs){bs=sc;best=k;}}}
+  return best||n;}
+function knownNames(){const f={};for(const r of Object.values(S.reports))for(const e of r.entries||[])if(e.name)f[e.name]=(f[e.name]||0)+2;return f;}
+
+function cutTBM(i,cv,G,lay){const minInk=120*(G.W/1654)**2,P={i,tpl:'tbm',cells:{},rows:[]};
+  for(const [k,r] of Object.entries(lay.fields))P.cells[k]=cellImage(G,r,40);
+  let last=0;for(const r of lay.rows){const n=cellImage(G,r.name,minInk);if(n){P.rows.push({n,t:cellImage(G,r.trade,minInk)});last=Math.max(last,r.r);}}
+  P.preview=previewTBM(cv,lay,last);return P;}
+/* 스캔 PDF 판독 → 날짜별 초안 목록 */
+async function readScanned(file,doc,progress){
+  const pages=[];const worker=await ocrWorker();
+  try{
+    for(let i=1;i<=doc.numPages;i++){progress(`${file.name} · ${i}/${doc.numPages}쪽 그리는 중…`);
+      const pg=await doc.getPage(i),vp1=pg.getViewport({scale:1}),vp=pg.getViewport({scale:1654/vp1.width});
+      const cv=document.createElement('canvas');cv.width=vp.width|0;cv.height=vp.height|0;const ctx=cv.getContext('2d',{willReadFrequently:true});ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);
+      await pg.render({canvasContext:ctx,viewport:vp}).promise;const G=toGray(cv);const lay=layoutTBM(G);
+      pages.push(lay?cutTBM(i,cv,G,lay):{i,tpl:'',cv});pg.cleanup();}
+    // 같은 파일의 절반 이상이 이 양식이면, 줄이 기울거나 흐려서 못 알아본 쪽도 같은 양식으로 읽음
+    if(pages.filter(P=>P.tpl).length*2>=pages.length)pages.forEach((P,k)=>{if(!P.tpl){const G=toGray(P.cv);pages[k]=cutTBM(P.i,P.cv,G,layoutTBM(G,true));}});
+    const rec=async(cv,digits)=>{if(!cv)return{text:'',conf:0};const {data}=await worker.recognize(cv);return{text:(data.text||'').trim(),conf:data.confidence||0};};
+    progress(`${file.name} · 숫자 칸 읽는 중…`);
+    await worker.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:'0123456789-.'});
+    for(const P of pages)if(P.tpl){P.date=await rec(P.cells.date);P.count=await rec(P.cells.count);}
+    await worker.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:''});
+    let k=0;for(const P of pages)if(P.tpl){progress(`${file.name} · 이름 읽는 중… ${++k}/${pages.length}쪽`);
+      P.process=await rec(P.cells.process);P.company=await rec(P.cells.company);
+      for(const r of P.rows){r.name=await rec(r.n);r.trade=await rec(r.t);delete r.n;delete r.t;}P.cells=null;}
+    // 양식을 못 찾은 쪽: 쪽 전체를 읽어 줄 단위 판독
+    await worker.setParameters({tessedit_pageseg_mode:'3'});
+    for(const P of pages)if(!P.tpl){progress(`${file.name} · ${P.i}쪽 전체 읽는 중…`);const {data}=await worker.recognize(P.cv);P.cv=null;
+      const items=(data.words||[]).filter(w=>w.text.trim()).map(w=>({x:w.bbox.x0,y:-(w.bbox.y0+w.bbox.y1)/2,w:w.bbox.x1-w.bbox.x0,h:w.bbox.y1-w.bbox.y0,s:w.text.trim()}));
+      const rows=[];for(const it of items.sort((a,b)=>b.y-a.y)){let r=rows.find(r=>Math.abs(r.y-it.y)<Math.max(8,it.h*.5));if(!r){r={y:it.y,items:[]};rows.push(r);}r.items.push(it);}
+      rows.forEach(r=>{r.items.sort((a,b)=>a.x-b.x);r.text=r.items.map(i=>i.s).join(' ');});P.text=data.text||'';P.parsed=parsePage(rows);}
+  }finally{await worker.terminate().catch(()=>{});}
+  // 이름·직종 보정용 빈도
+  const nf=knownNames();
+  for(const P of pages)if(P.tpl)for(const r of P.rows){const n=hangul(r.name.text).replace(/[ /]/g,'');if(n)nf[n]=(nf[n]||0)+1;}
+  const drafts={};let lastDate=findDate('',file.name);
+  for(const P of pages){let date='',entries=[],notes=[],flags=0;
+    if(P.tpl){const dt=P.date.text;let m=dt.match(/(\d{2})\s*[-.]\s*(\d{1,2})\s*[-.]\s*(\d{1,2})/);
+      if(m&&+m[2]>=1&&+m[2]<=12&&+m[3]>=1&&+m[3]<=31)date=`20${m[1]}-${pad(m[2])}-${pad(m[3])}`;else{const dg=dt.replace(/\D/g,'');if(dg.length===6)date=`20${dg.slice(0,2)}-${dg.slice(2,4)}-${dg.slice(4,6)}`;}
+      if(!isDate(date)||isNaN(parse(date)))date='';
+      const proc=hangul(P.process.text).replace(/\s/g,'')||'';const fixes=[];
+      for(const r of P.rows){let n=hangul(r.name.text).replace(/[ /]/g,'');const conf=r.name.conf;
+        let fx=n;for(let k=0;k<3;k++){const nx=fixName(fx,nf);if(nx===fx)break;fx=nx;}if(fx!==n){fixes.push(`${n}→${fx}`);n=fx;}
+        const ok=/^[가-힣]{2,4}$/.test(n);if(!ok||conf<70)flags++;
+        entries.push({name:n,process:proc,trade:fixTrade(r.trade.text),gongsu:1,count:1,_chk:!ok||conf<70});}
+      const cnt=parseInt((P.count.text.match(/\d+/)||[''])[0],10);
+      notes.push(`${P.i}쪽 스캔 판독`);
+      if(!date)notes.push('⚠ 날짜를 읽지 못했어요 — 아래 그림을 보고 입력해 주세요');
+      if(cnt)notes.push(cnt===entries.length?`출력인원 칸 ${cnt}명 = 읽은 이름 ${entries.length}명 ✓`:`⚠ 출력인원 칸은 ${cnt}명인데 이름은 ${entries.length}명 읽었어요`);
+      if(fixes.length)notes.push('자동 보정: '+fixes.join(', '));
+      if(flags)notes.push(`노란 칸 ${flags}곳은 확인해 주세요`);
+      const co=hangul(P.company.text).replace(/\s/g,'');if(co)notes.push('업체: '+co);
+    }else{date=findDate(P.text,'')||'';entries=P.parsed.entries;notes.push(`${P.i}쪽 스캔 판독 (양식 자동 인식 안 됨 · ${P.parsed.how})`);if(!entries.length)notes.push('이름을 찾지 못했어요. 직접 입력해 주세요.');}
+    if(!date&&lastDate&&!P.tpl)date=lastDate;if(date)lastDate=date;
+    const key=date||('?'+P.i);
+    const d=drafts[key]||(drafts[key]={date,file:'',fileObj:file,fileName:file.name,pages:[],pageCount:doc.numPages,entries:[],notes:'',preview:[]});
+    d.pages.push(P.i-1);d.entries.push(...entries);d.notes=(d.notes?d.notes+' / ':'')+notes.join(' · ');if(P.preview)d.preview.push(P.preview);}
+  return Object.values(drafts).map(d=>{if(!d.entries.length)d.entries=[{name:'',process:'',trade:'',gongsu:1,count:1}];return d;});
+}
+
+/* 여러 날짜가 한 파일에 있으면 그 날짜의 쪽만 떼어 원본으로 보관 */
+const pdfLibDocs=new WeakMap();
+async function extractPages(file,pages,total){
+  if(!pages||!pages.length||!total||pages.length>=total)return file;
+  try{await loadScript('lib/pdf-lib.min.js');let p=pdfLibDocs.get(file);
+    if(!p){p=file.arrayBuffer().then(b=>PDFLib.PDFDocument.load(b,{ignoreEncryption:true,updateMetadata:false}));pdfLibDocs.set(file,p);}
+    const src=await p,out=await PDFLib.PDFDocument.create();(await out.copyPages(src,pages)).forEach(pg=>out.addPage(pg));
+    return new Blob([await out.save()],{type:'application/pdf'});}
+  catch(e){console.warn('쪽 나누기 실패 — 파일 전체를 보관합니다',e);return file;}}
 function progMsg(msg){const p=$('prog');if(!p)return;p.hidden=!msg;p.textContent=msg||'';}
 $('file').onchange=()=>{const fs=[...$('file').files];$('file').value='';if(fs.length)handleFiles(fs);};
 async function handleFiles(files){
@@ -253,15 +427,20 @@ async function handleFiles(files){
     if(!(f.type==='application/pdf'||/\.pdf$/i.test(f.name))){msgs.push(`${f.name}: PDF 파일만 올릴 수 있습니다.`);continue;}
     try{progMsg(`${f.name} 읽는 중…`);const pages=await readPdf(f);
       const chars=pages.reduce((s,rows)=>s+rows.reduce((a,r)=>a+r.text.length,0),0);
-      if(chars<30*pages.length){S.drafts.push({date:findDate('',f.name),file:'',fileObj:f,fileName:f.name,entries:[{name:'',process:'',trade:'',gongsu:1,count:1}],
-        notes:'글자가 없는 스캔본이라 자동 판독을 못 했습니다. 원본을 보면서 직접 입력해 주세요. (원본 PDF는 함께 저장됩니다)'});added++;continue;}
+      if(chars<30*pages.length){let ds=null;
+        try{ds=await readScanned(f,pages.doc,progMsg);}catch(e){console.error(e);msgs.push(`${f.name}: 스캔 판독 실패 — ${e.message||e}`);}
+        if(ds&&ds.length){ds.sort((a,b)=>(a.date||'9').localeCompare(b.date||'9'));S.drafts.push(...ds);added+=ds.length;}
+        else{S.drafts.push({date:findDate('',f.name),file:'',fileObj:f,fileName:f.name,entries:[{name:'',process:'',trade:'',gongsu:1,count:1}],
+          notes:'스캔본을 자동으로 읽지 못했습니다. 원본을 보면서 직접 입력해 주세요. (원본 PDF는 함께 저장됩니다)'});added++;}
+        pages.doc.destroy();continue;}
       // 날짜별로 쪽을 묶음
       const byDate={};let lastDate=findDate('',f.name);
-      pages.forEach(rows=>{const t=rows.map(r=>r.text).join('\n');const d=findDate(t,'')||lastDate;lastDate=d;(byDate[d]=byDate[d]||[]).push(rows);});
+      const pgIdx={};pages.forEach((rows,pi)=>{const t=rows.map(r=>r.text).join('\n');const d=findDate(t,'')||lastDate;lastDate=d;(byDate[d]=byDate[d]||[]).push(rows);(pgIdx[d]=pgIdx[d]||[]).push(pi);});
+      const nDates=Object.keys(byDate).length;pages.doc.destroy();
       for(const [d,pgs] of Object.entries(byDate)){let entries=[],how='';
         for(const rows of pgs){const r=parsePage(rows);entries=entries.concat(r.entries);how=r.how;}
         const seen=new Set();entries=entries.filter(e=>{const k=e.name+'|'+e.process;if(seen.has(k))return false;seen.add(k);return true;});
-        S.drafts.push({date:d,file:'',fileObj:f,fileName:f.name,entries:entries.length?entries:[{name:'',process:'',trade:'',gongsu:1,count:1}],
+        S.drafts.push({date:d,file:'',fileObj:f,fileName:f.name,pages:nDates>1?pgIdx[d]:null,pageCount:pages.length,entries:entries.length?entries:[{name:'',process:'',trade:'',gongsu:1,count:1}],
           notes:entries.length?`자동 판독 ${entries.length}명 (${how}). 양식에 따라 틀릴 수 있으니 원본과 비교해 확인해 주세요.${entries.some(e=>!e.process)?' 공정이 비어 있는 줄이 있습니다.':''}`:'이름을 찾지 못했습니다. 직접 입력해 주세요.'});added++;}
     }catch(e){console.error(e);msgs.push(`${f.name}: ${e.message||'읽지 못했습니다.'}`);}
   }
@@ -537,7 +716,8 @@ async function restoreData(b){
   await Sec.writeJSON(P.cfg,b.cfg||{});
   await Sec.writeJSON(P.tasks,{items:Array.isArray(b.tasks)?b.tasks:[]});
   await Sec.writeJSON(P.issues,{items:Array.isArray(b.issues)?b.issues:[]});
-  for(const [k,r] of Object.entries(b.reports||{}))if(isDate(k)&&r&&typeof r==='object'){const keep=S.reports[k]?.file;await Sec.writeJSON(P.report(k),{...r,date:k,file:keep&&keep===r.file?keep:''});}
+  for(const [k,r] of Object.entries(b.reports||{}))if(isDate(k)&&r&&typeof r==='object'){const have=new Set(repFiles(S.reports[k]||{}).map(f=>f.path));const files=repFiles(r).filter(f=>have.has(f.path)).map(f=>({path:String(f.path),name:String(f.name||''),process:String(f.process||'')}));
+    await Sec.writeJSON(P.report(k),{...r,date:k,files,file:files[0]?.path||''});}
   const months={};for(const [k,v] of Object.entries(b.daily||{}))if(isDate(k))(months[k.slice(0,7)]=months[k.slice(0,7)]||{})[k]=v;
   for(const ym of new Set([...Object.keys(months),...Object.keys(S.daily).map(k=>k.slice(0,7))]))await Sec.writeJSON(P.daily(ym),{month:ym,days:months[ym]||{}});
   await loadAll();refresh();
@@ -553,12 +733,16 @@ $('fCfg').onsubmit=async e=>{e.preventDefault();$('dCfg').close();const c={site:
 /* 잠글 때 저장 안 한 작성 내용은 암호화해서 임시 보관 → 잠금 해제 후 되살림 */
 Sec.onBeforeLock(async()=>{
   if(!S.drafts.length)return;const list=[];
-  for(let i=0;i<S.drafts.length;i++){const d=S.drafts[i],o={...d};delete o.fileObj;if(d.fileObj){await Sec.writeBlob(P.draftPdf(i),d.fileObj);o.pdfIdx=i;}list.push(o);}
+  const seen=new Map();   // 한 파일에서 나온 여러 날짜는 원본을 한 번만 보관
+  for(let i=0;i<S.drafts.length;i++){const d=S.drafts[i],o={...d};delete o.fileObj;
+    if(d.fileObj){if(!seen.has(d.fileObj)){await Sec.writeBlob(P.draftPdf(i),d.fileObj);seen.set(d.fileObj,i);}o.pdfIdx=seen.get(d.fileObj);}list.push(o);}
   await Sec.writeJSON(P.draft,{drafts:list,at:new Date().toISOString()});
 });
 async function restoreDrafts(){
   const o=await Sec.readJSON(P.draft);if(!o)return;
-  for(const d of o.drafts||[]){if(d.pdfIdx!=null){const b=await Sec.readBlob(P.draftPdf(d.pdfIdx),'application/pdf');if(b)d.fileObj=b;await Sec.remove(P.draftPdf(d.pdfIdx));delete d.pdfIdx;}S.drafts.push(d);}
+  const blobs=new Map();
+  for(const d of o.drafts||[]){if(d.pdfIdx!=null){if(!blobs.has(d.pdfIdx))blobs.set(d.pdfIdx,await Sec.readBlob(P.draftPdf(d.pdfIdx),'application/pdf'));const b=blobs.get(d.pdfIdx);if(b)d.fileObj=b;delete d.pdfIdx;}S.drafts.push(d);}
+  for(const i of blobs.keys())await Sec.remove(P.draftPdf(i));
   await Sec.remove(P.draft);
   if(S.drafts.length){S.tab.manpower='direct';setStatus(`잠그기 전에 작성 중이던 작업일보 ${S.drafts.length}건을 되살렸습니다.`,6000);}
 }

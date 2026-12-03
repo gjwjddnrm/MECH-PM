@@ -17,6 +17,7 @@
 | 한 창만 | 같은 PC에서 두 창으로 열면 한 창만 열림 (덮어쓰기 방지) |
 | 백업 | [보안 설정 → 암호화 백업] 파일(`.mechbak`)도 비밀번호로 암호화 |
 | 코드 보호 | CSP로 외부 스크립트·외부 전송 차단, 모든 스크립트에 SHA-384 지문(SRI). 외부 글꼴·CDN 사용 안 함 |
+| 스캔본 판독 | 스캔 PDF의 글자 판독(OCR)도 **이 컴퓨터 안에서만** 실행 (tesseract.js, `lib/ocr/`). 판독 도구·한글 학습자료는 쓰기 전에 SHA-384 지문을 확인하고, 다르면 사용을 멈춤 |
 | 화면 출력 | 자료는 글자로만 그려서(innerHTML 미사용) PDF 안의 글자가 코드로 실행될 수 없음 |
 
 ⚠️ **비밀번호를 잊으면 자료를 복구할 수 없습니다.** (만든 사람도 못 엽니다) 주기적으로 암호화 백업을 만들어 두세요.
@@ -48,11 +49,12 @@ index.html   화면 (CSP·SRI 설정 포함, 인라인 스크립트 없음)
 sec.js       보안 코어 — 암호화·잠금·백업 (window.MSec)
 app.js       앱 기능 — 메뉴 모듈·작업일보 판독·집계
 lib/         pdf.js 3.11.174(Apache-2.0), pdf-lib 1.17.1(MIT), JSZip 3.10.1(MIT) — 외부 CDN 없이 동작
+lib/ocr/     tesseract.js 5.1.1·core 5.1.1(Apache-2.0), 한글 학습자료 kor 4.0.0_best_int(Apache-2.0) — 스캔본을 올릴 때만 불러옴
 pdf-editor/  PDF 편집기 (마크업·페이지 관리·PDF/JPG/Word 저장) — 홈의 [PDF 편집기] 버튼으로 열림
 build.py     두 화면(index.html, pdf-editor/index.html)의 스크립트 SHA-384 지문 다시 계산
 ```
 
-**`sec.js`·`app.js`·`pdf-editor/editor.js`·`lib/`를 고친 뒤에는 꼭 `python build.py`를 실행**하세요. 지문이 맞지 않는 스크립트는 브라우저가 실행하지 않습니다.
+**`sec.js`·`app.js`·`pdf-editor/editor.js`·`lib/`를 고친 뒤에는 꼭 `python build.py`를 실행**하세요. (필요할 때만 불러오는 `lib/ocr/`·`pdf-lib` 지문은 app.js 안의 `LIB-SRI` 자리에 자동으로 들어갑니다.) 지문이 맞지 않는 스크립트는 브라우저가 실행하지 않습니다.
 
 ## 메뉴 추가하기
 
@@ -62,3 +64,10 @@ build.py     두 화면(index.html, pdf-editor/index.html)의 스크립트 SHA-3
 ## 배포
 
 GitHub Pages: Settings → Pages → Branch `main` / `(root)` → `https://gjwjddnrm.github.io/MECH-PM/`
+
+## 스캔본 작업일보 (여러 날짜를 한 번에)
+
+- 여러 날짜를 한 파일로 스캔한 PDF를 그대로 올리면 쪽마다 날짜·출력인원·성명·직종을 읽어 **날짜별로 나눠** 채웁니다.
+- 지금 자동 인식하는 양식: **T.B.M 및 안전교육 일지** (소방). 다른 양식은 쪽 전체를 읽어 이름을 찾되 정확도가 낮습니다.
+- 출력인원 칸 숫자와 읽은 이름 수를 비교해 보여주고, 자신 없는 칸은 노란색으로 표시합니다. 카드의 [원본 스캔 그림 보기]로 바로 대조할 수 있어요.
+- 원본은 **그 날짜의 쪽만 떼어** 암호화 보관합니다. 같은 날짜에 다른 공종 일보를 올리면 같은 공정 줄만 바꾸고 나머지는 합칩니다.
