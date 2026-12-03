@@ -109,6 +109,7 @@ MODULES.push({
         ks.length?h('div',{class:'row2'},h('button',{onclick:()=>{ks.forEach(k=>S.checked.add(k));refresh();}},'전체 선택'),h('button',{onclick:()=>{S.checked.clear();refresh();}},'선택 해제')):null,
         ks.length?list:h('div',{class:'empty',text:Object.keys(S.reports).length?'이 달에 저장된 작업일보가 없습니다.':'아직 저장된 기록이 없어요. 작업일보를 올리거나 [새로 작성] 후 "새 기록 저장"을 눌러 주세요.'}),
         ks.length?del:null,h('div',{class:'hint',text:'기록을 누르면 "직접 작성" 탭에서 내용을 고칠 수 있어요.'})));
+      p.append(planCard());
     }},
     {id:'direct',label:'직접 작성',render(p){
       if(!S.drafts.length){p.append(h('div',{class:'card'},h('h3',null,'작성 중인 작업일보 없음'),
@@ -142,7 +143,9 @@ MODULES.push({
     const allK=Object.keys(S.reports).sort(),cos={},base={};let baseT=0;
     for(const k of allK){if(k>dates[dates.length-1])break;for(const e of S.reports[k].entries||[]){const c=coOf(e),n=Number(e.count)||1;
       if(k<dates[0]){base[c]=(base[c]||0)+n;baseT+=n;}else{(cos[c]=cos[c]||{byDay:{},sum:0}).byDay[k]=(cos[c].byDay[k]||0)+n;cos[c].sum+=n;}}}
-    const cn=Object.keys(cos).sort((a,b)=>a.localeCompare(b,'ko'));
+    const plan=S.cfg.coPlan||{};for(const c of Object.keys(plan))if(!cos[c])cos[c]={byDay:{},sum:0};
+    const cn=Object.keys(cos).sort((a,b)=>a.localeCompare(b,'ko'));const hasPlan=cn.some(c=>plan[c]);const planT=cn.reduce((a,c)=>a+(plan[c]||0),0);
+    const cumOf=c=>(base[c]||0)+cos[c].sum,pct=(n,p)=>p?`${Math.round(n/p*1000)/10}%`:'-';
     if(cn.length){const t=h('table',{class:'form mon'});
       t.append(h('thead',null,h('tr',null,h('th',{class:'d',rowspan:2,text:'일'}),h('th',{class:'w',rowspan:2,text:'요일'}),...cn.map(c=>h('th',{colspan:2,text:c})),h('th',{colspan:2,text:'합 계'})),
         h('tr',null,...cn.flatMap(()=>[h('th',{class:'s',text:'일'}),h('th',{class:'s',text:'누계'})]),h('th',{class:'s st',text:'일'}),h('th',{class:'s st',text:'누계'}))));
@@ -154,7 +157,11 @@ MODULES.push({
           h('td',{class:'t num',text:dayT||''}),h('td',{class:'t num cum',text:past&&runT?fmt(runT):''})));}
       t.append(tb,h('tfoot',null,
         h('tr',{class:'sum'},h('td',{colspan:2,text:'월 계'}),...cn.map(c=>h('td',{colspan:2,class:'num',text:fmt(cos[c].sum)+' 명'})),h('td',{colspan:2,class:'t num',text:fmt(tot)+' 명'})),
-        h('tr',{class:'sum'},h('td',{colspan:2,text:'누 계'}),...cn.map(c=>h('td',{colspan:2,class:'num',text:fmt((base[c]||0)+cos[c].sum)+' 명'})),h('td',{colspan:2,class:'t num',text:fmt(baseT+tot)+' 명'}))));
+        h('tr',{class:'sum'},h('td',{colspan:2,text:'누 계'}),...cn.map(c=>h('td',{colspan:2,class:'num',text:fmt((base[c]||0)+cos[c].sum)+' 명'})),h('td',{colspan:2,class:'t num',text:fmt(baseT+tot)+' 명'})),
+        ...(hasPlan?[
+        h('tr',{class:'sum plan'},h('td',{colspan:2,text:'총 투입 예상'}),...cn.map(c=>h('td',{colspan:2,class:'num',text:plan[c]?fmt(plan[c])+' 명':'-'})),h('td',{colspan:2,class:'t num',text:fmt(planT)+' 명'})),
+        h('tr',{class:'sum plan'},h('td',{colspan:2,text:'잔 여'}),...cn.map(c=>h('td',{colspan:2,class:'num',text:plan[c]?fmt(plan[c]-cumOf(c))+' 명':'-'})),h('td',{colspan:2,class:'t num',text:planT?fmt(planT-cn.reduce((a,c)=>a+(plan[c]?cumOf(c):0),0))+' 명':'-'})),
+        h('tr',{class:'sum plan'},h('td',{colspan:2,text:'투입률'}),...cn.map(c=>h('td',{colspan:2,class:'num',text:pct(cumOf(c),plan[c])})),h('td',{colspan:2,class:'t num',text:pct(cn.reduce((a,c)=>a+(plan[c]?cumOf(c):0),0),planT)}))]:[])));
       p1.append(t);}
     else p1.append(h('div',{class:'p-empty',text:'이 달에 저장된 작업일보가 없습니다. 왼쪽에서 작업일보 PDF를 불러와 주세요.'}));
     p1.append(signBox());box.append(h('div',{class:'paper-wrap'},p1));
@@ -183,6 +190,24 @@ function aggregate(keys){const proc={},people={};let tot=0,totG=0;
     const nm=(e.name||'').trim();if(!nm)continue;const P=people[nm]=people[nm]||{name:nm,procs:{},trades:{},byDay:{},days:0,g:0};
     if(!P.byDay[k]){P.days++;P.byDay[k]={g:0,p};}P.byDay[k].g+=Number(e.gongsu)||0;P.byDay[k].p=p;P.g+=Number(e.gongsu)||0;P.procs[p]=(P.procs[p]||0)+1;if(e.trade)P.trades[e.trade]=1;}
   return{proc,people,tot,totG};}
+/* 협력업체별 예상인원 (공사 전체 예상 투입 연인원) — 설정에 암호화 저장 */
+function companyNames(){const s=new Set(Object.keys(S.cfg.coPlan||{}));Object.values(S.reports).forEach(r=>(r.entries||[]).forEach(e=>s.add(coOf(e))));return [...s].sort((a,b)=>a.localeCompare(b,'ko'));}
+function coTotals(){const t={};Object.values(S.reports).forEach(r=>(r.entries||[]).forEach(e=>{const c=coOf(e);t[c]=(t[c]||0)+(Number(e.count)||1);}));return t;}
+function planCard(){const plan={...(S.cfg.coPlan||{})},tot=coTotals(),names=companyNames();
+  const tb=h('tbody');
+  const row=(c)=>{const inp=h('input',{type:'number',min:'0',step:'1',value:plan[c]??'',placeholder:'예상인원','aria-label':c+' 예상인원',style:'width:76px',oninput:e=>{const v=e.target.value;if(v==='')delete plan[c];else plan[c]=Math.max(0,Math.round(Number(v)||0));}});
+    const n=tot[c]||0,pl=plan[c];
+    return h('tr',null,h('td',{text:c}),h('td',null,inp),h('td',{class:'num',text:fmt(n)+' 명'}),h('td',null,pl?h('div',{class:'pbar',title:`${fmt(n)} / ${fmt(pl)}명`},h('progress',{max:pl,value:Math.min(n,pl)}),h('span',{text:`${Math.round(n/pl*1000)/10}%`})):'-'),
+      h('td',null,h('button',{class:'ghost',title:'예상인원 지우기','aria-label':c+' 예상인원 지우기',onclick:()=>{delete plan[c];inp.value='';}},'✕')));};
+  names.forEach(c=>tb.append(row(c)));
+  const nName=h('input',{type:'text',placeholder:'업체명 추가',list:'coList',style:'flex:1;min-width:0'}),nVal=h('input',{type:'number',min:'0',placeholder:'예상인원',style:'width:100px'});
+  const add=h('button',{onclick:()=>{const c=nName.value.trim();if(!c)return;plan[c]=Math.max(0,Math.round(Number(nVal.value)||0));savePlan(plan);}},'추가');
+  return h('div',{class:'card'},h('h3',null,'협력업체별 총 투입인원 · 진행률'),
+    h('div',{class:'hint',text:'업체별 총 투입 예상인원(공사 전체 연인원)을 넣으면, 지금까지 투입된 누계가 몇 %인지 보여줍니다. 기계-1 표 아래에도 예상 · 잔여 · 투입률이 나옵니다.'}),
+    names.length?h('div',{class:'scroll'},h('table',{class:'edit',style:'min-width:0'},h('thead',null,h('tr',null,...['협력업체','총 투입 예상','현재 누계','투입률',''].map(x=>h('th',{text:x})))),tb)):null,
+    h('div',{style:'display:flex;gap:6px;margin-top:8px'},nName,nVal,add),
+    h('div',{class:'fa'},h('button',{class:'primary',onclick:()=>savePlan(plan)},'예상인원 저장')));}
+async function savePlan(plan){const c={...S.cfg,coPlan:plan};if(await save(()=>Sec.writeJSON(P.cfg,c),'협력업체별 예상인원을 저장했습니다.'))S.cfg=c;refresh();}
 function repFiles(r){return Array.isArray(r.files)?r.files.filter(f=>f&&f.path):(r.file?[{path:r.file,name:r.fileName||'',process:''}]:[]);}
 function newDraft(){const d={date:TODAY,file:'',entries:[{name:'',process:'',trade:'',gongsu:1,count:1}],notes:''};S.drafts.push(d);S.curD=d;}
 function editDraft(d){S.curD=d;openTab('direct');}
