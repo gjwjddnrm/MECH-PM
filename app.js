@@ -51,7 +51,7 @@ const saveTasks=()=>Sec.writeJSON(P.tasks,{items:S.tasks,updated:new Date().toIS
 const saveIssues=()=>Sec.writeJSON(P.issues,{items:S.issues,updated:new Date().toISOString()});
 const saveDailyMonth=ym=>{const o={};for(const [k,v] of Object.entries(S.daily))if(k.startsWith(ym))o[k]=v;return Sec.writeJSON(P.daily(ym),{month:ym,days:o});};
 const reportCount=r=>(r.entries||[]).reduce((s,e)=>s+(Number(e.count)||1),0);
-const reportGongsu=r=>(r.entries||[]).reduce((s,e)=>s+(Number(e.gongsu)||0)*(Number(e.count)||1),0);
+const reportGongsu=r=>(r.entries||[]).reduce((s,e)=>s+(Number(e.count)||1),0);   // 공수는 모두 1공수
 
 function docTitle(no,name,right){return h('div',{class:'doc-title'},h('div',{class:'no',text:no}),h('div',{class:'nm'},h('span',{text:name}),right?h('small',{text:right}):null));}
 function siteTable(extraLabel,extraVal){const c=S.cfg;return h('table',{class:'form'},h('tbody',null,
@@ -176,9 +176,9 @@ MODULES.push({
     if(list.length){const t=h('table',{class:'form cal'});t.append(calHead('성명 / 공정',dates,[['출력일','t'],['공수','t'],['기간','t2']]));const tb=h('tbody');
       for(const P of list){const ds=Object.keys(P.byDay).sort();
         tb.append(h('tr',null,h('td',{class:'l',title:`${P.name} 출력일: ${ds.map(md).join(', ')}`},P.name,h('small',{text:Object.keys(P.procs).join(', ')+(Object.keys(P.trades).length?' · '+Object.keys(P.trades).join(', '):'')})),
-          ...dates.map(k=>{const v=P.byDay[k];const td=h('td',{class:weClass(k)});if(v){td.append(h('i',{class:'dot'+(v.g<1?' half':v.g>1?' over':'')}));td.title=`${P.name} · ${k} (${DOW[parse(k).getDay()]}) · ${v.p} · 공수 ${fmt(v.g)}`;}return td;}),
+          ...dates.map(k=>{const v=P.byDay[k];const td=h('td',{class:weClass(k)});if(v){td.append(h('i',{class:'dot'}));td.title=`${P.name} · ${k} (${DOW[parse(k).getDay()]}) · ${v.p}`;}return td;}),
           h('td',{class:'t num',text:P.days}),h('td',{class:'t num',text:fmt(P.g)}),h('td',{class:'t2 num',text:`${md(ds[0])}~${md(ds[ds.length-1])}`})));}
-      t.append(tb);p2.append(t,h('div',{class:'legend'},h('span',null,h('i',{class:'dot'}),'1공수'),h('span',null,h('i',{class:'dot half'}),'1공수 미만'),h('span',null,h('i',{class:'dot over'}),'1공수 초과(연장·야간)'),h('span',null,'칸에 마우스를 올리면 공정·공수가 보입니다')));}
+      t.append(tb);p2.append(t,h('div',{class:'legend'},h('span',null,h('i',{class:'dot'}),'출력 (1공수)'),h('span',null,'칸에 마우스를 올리면 공정이 보입니다')));}
     else p2.append(h('div',{class:'p-empty',text:Object.keys(people).length?'조건에 맞는 이름이 없습니다.':'이 달에 이름이 적힌 출력 기록이 없습니다.'}));
     box.append(h('div',{class:'paper-wrap'},p2));
   }
@@ -216,10 +216,10 @@ function planAlerts(ym){ym=ym||TODAY.slice(0,7);const act=monthActual(ym),out=[]
   return out;}
 function aggregate(keys){const proc={},people={};let tot=0,totG=0;
   for(const k of keys)for(const e of S.reports[k].entries||[]){
-    const p=(e.process||'미분류').trim()||'미분류',c=Number(e.count)||1,g=(Number(e.gongsu)||0)*c;
+    const p=(e.process||'미분류').trim()||'미분류',c=Number(e.count)||1,g=c;
     proc[p]=proc[p]||{byDay:{},sum:0,g:0};proc[p].byDay[k]=(proc[p].byDay[k]||0)+c;proc[p].sum+=c;proc[p].g+=g;tot+=c;totG+=g;
     const nm=(e.name||'').trim();if(!nm)continue;const P=people[nm]=people[nm]||{name:nm,procs:{},trades:{},byDay:{},days:0,g:0};
-    if(!P.byDay[k]){P.days++;P.byDay[k]={g:0,p};}P.byDay[k].g+=Number(e.gongsu)||0;P.byDay[k].p=p;P.g+=Number(e.gongsu)||0;P.procs[p]=(P.procs[p]||0)+1;if(e.trade)P.trades[e.trade]=1;}
+    if(!P.byDay[k]){P.days++;P.byDay[k]={g:0,p};}P.byDay[k].g=1;P.byDay[k].p=p;P.g=P.days;P.procs[p]=(P.procs[p]||0)+1;if(e.trade)P.trades[e.trade]=1;}
   return{proc,people,tot,totG};}
 /* 협력업체별 예상인원 (공사 전체 예상 투입 연인원) — 설정에 암호화 저장 */
 function companyNames(){const s=new Set(procList().map(pKey).filter(Boolean));Object.values(S.reports).forEach(r=>(r.entries||[]).forEach(e=>s.add(coOf(e))));return [...s].sort((a,b)=>a.localeCompare(b,'ko'));}
@@ -269,12 +269,12 @@ function draftCard(d,di){
   const chip=h('span',{class:'chip c-info',text:cnt()});
   const ss=h('span',{class:'savestate',id:'saveState'});saveStateText(d,ss);
   const ch=()=>queueSave(d);   // 고칠 때마다 자동 저장 (잠깐 멈추면 저장)
-  const t=h('table',{class:'edit'},h('thead',null,h('tr',null,...['#','성명','공정','직종','공수','인원',''].map(x=>h('th',{text:x})))));const tb=h('tbody');
+  const t=h('table',{class:'edit'},h('thead',null,h('tr',null,...['#','성명','공정','직종','인원',''].map(x=>h('th',{text:x})))));const tb=h('tbody');
   d.entries.forEach((e,ei)=>{const mk=(k,type,attrs)=>h('td',null,h('input',Object.assign({type:type||'text',class:e._chk&&(k==='name'||k==='trade')?'chk':'',value:e[k]??'',id:`d${di}_${ei}_${k}`,oninput:ev=>{e[k]=type==='number'?Number(ev.target.value):ev.target.value;if(k==='name'){e._chk=false;ev.target.classList.remove('chk');}
       if(k==='process'&&!(d.company||'').trim()){const c=companyForProc(e.process);if(c){d.company=c;const ci=$('dCo'+di);if(ci)ci.value=c;}}   // 공정 → 업체 자동
       chip.textContent=cnt();ch();}},attrs||{})));
     const proc=mk('process','text',{placeholder:'배관'});proc.firstChild.setAttribute('list','procList');
-    tb.append(h('tr',null,h('td',{class:'n',text:ei+1}),mk('name','text',{placeholder:'(이름 없음)'}),proc,mk('trade'),mk('gongsu','number',{step:'0.5',min:'0',style:'width:62px'}),mk('count','number',{step:'1',min:'1',style:'width:54px'}),
+    tb.append(h('tr',null,h('td',{class:'n',text:ei+1}),mk('name','text',{placeholder:'(이름 없음)'}),proc,mk('trade'),mk('count','number',{step:'1',min:'1',style:'width:54px'}),
       h('td',null,h('button',{class:'ghost','aria-label':'이 줄 삭제',title:'이 줄 삭제',onclick:()=>{d.entries.splice(ei,1);queueSave(d,0);refresh();}},'✕'))));});
   t.append(tb);
   const prev=Object.keys(S.reports).filter(k=>k<(d.date||TODAY)).sort().pop();
@@ -301,7 +301,7 @@ function runSave(d){const p=(saveChains.get(d)||Promise.resolve()).then(async()=
   if(cur().id==='manpower')renderPreviewOnly();renderMenu();});saveChains.set(d,p.catch(()=>{}));return p;}
 async function flushSave(d){if(saveTimers.has(d)){clearTimeout(saveTimers.get(d));saveTimers.delete(d);await runSave(d);}else await (saveChains.get(d)||Promise.resolve());}
 async function flushAllSaves(){for(const d of [...saveTimers.keys()])await flushSave(d);}
-const cleanEntries=d=>d.entries.filter(e=>(e.name||'').trim()||(e.process||'').trim()).map(e=>{const co=(d.company||'').trim()||(e.company||'').trim()||companyForProc(e.process);return{name:(e.name||'').trim(),process:(e.process||'').trim()||procForCompany(co)||'미분류',company:co,trade:(e.trade||'').trim(),gongsu:Number(e.gongsu)||0,count:Math.max(1,Math.round(Number(e.count)||1))};});
+const cleanEntries=d=>d.entries.filter(e=>(e.name||'').trim()||(e.process||'').trim()).map(e=>{const co=(d.company||'').trim()||(e.company||'').trim()||companyForProc(e.process);return{name:(e.name||'').trim(),process:(e.process||'').trim()||procForCompany(co)||'미분류',company:co,trade:(e.trade||'').trim(),gongsu:1,count:Math.max(1,Math.round(Number(e.count)||1))};});
 /* 작성 중인 한 날짜를 저장 기록에 반영. full(기록 수정) = 그 날짜 전체를 바꿈, 아니면 같은 업체(공정) 줄만 바꾸고 다른 업체 줄은 그대로 둠 */
 async function storeDraft(d){
   d._err='';if(!d.date||!isDate(d.date)||isNaN(parse(d.date)))return false;
@@ -341,7 +341,7 @@ async function saveAllDrafts(){await flushAllSaves();const list=S.drafts.filter(
 function exportCsv(){const ym=S.month,dates=monthDays(ym),keys=dates.filter(k=>S.reports[k]);const {people}=aggregate(keys);
   const esc=v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
   const rows=[['일자','요일','성명','공정','직종','공수','인원']];
-  for(const k of keys)for(const e of S.reports[k].entries||[])rows.push([k,DOW[parse(k).getDay()],e.name,e.process,e.trade,e.gongsu,e.count]);
+  for(const k of keys)for(const e of S.reports[k].entries||[])rows.push([k,DOW[parse(k).getDay()],e.name,e.process,e.trade,1,e.count]);
   rows.push([]);rows.push(['성명','출력일수','공수합계',...dates.map(k=>Number(k.slice(8)))]);
   for(const P of Object.values(people).sort((a,b)=>a.name.localeCompare(b.name,'ko')))rows.push([P.name,P.days,P.g,...dates.map(k=>P.byDay[k]?P.byDay[k].g:'')]);
   download(`출력집계_${ym}.csv`,'\ufeff'+rows.map(r=>r.map(esc).join(',')).join('\r\n'),'text/csv;charset=utf-8');}
@@ -803,8 +803,7 @@ MODULES.push({
           h('a',{class:'circ g',href:'#manpower'},h('small',null,'오늘 출력'),h('b',{text:st.today?fmt(st.today.v):'-'}),h('em',null,'명')),
           h('a',{class:'circ y',href:'#issues'},h('small',null,'미해결 이슈'),h('b',{text:st.open.length}),h('em',null,'건')),
           h('a',{class:'circ r',href:'#progress'},h('small',null,'지연 작업'),h('b',{text:st.late.length}),h('em',null,'건'))),
-        h('div',{class:'hc-date',id:'homeDate',text:`${now.getFullYear()}년 ${now.getMonth()+1}월 ${now.getDate()}일 (${DOW[now.getDay()]})`}),clock,
-        h('div',{class:'hc-warn',id:'homeClockWarn',hidden:true})),
+        h('div',{class:'hc-date',id:'homeDate',text:`${now.getFullYear()}년 ${now.getMonth()+1}월 ${now.getDate()}일 (${DOW[now.getDay()]})`}),clock,),
       h('div',{class:'hcard'},miniCal()));
     // 가운데: 현황
     const ks=Object.keys(S.reports).sort().reverse();
@@ -858,8 +857,7 @@ async function syncClock(){if(Date.now()-clockSync<10*60e3)return;clockSync=Date
 const KST=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'numeric',day:'numeric',weekday:'short',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
 function tickClock(){const c=$('homeClock');if(!c)return;const o={};for(const x of KST.formatToParts(new Date(Date.now()+clockOff)))o[x.type]=x.value;
   c.textContent=`${o.hour}:${o.minute}:${o.second}`;const dt=$('homeDate');if(dt)dt.textContent=`${o.year}년 ${o.month}월 ${o.day}일 (${o.weekday})`;
-  const w=$('homeClockWarn');if(w){const a=Math.abs(clockOff)/1000;w.hidden=a<30;if(a>=30){const m=Math.floor(a/60),sec=Math.round(a%60);
-    w.textContent=`이 PC 시계가 ${m?m+'분 ':''}${sec}초 ${clockOff>0?'느립니다':'빠릅니다'} · 표준시로 보정해 표시 중`;w.title='Windows: 설정 → 시간 및 언어 → 날짜 및 시간 → [지금 동기화]를 누르면 PC 시계도 맞춰집니다.';}}}
+}
 setInterval(tickClock,1000);
 
 const PLANNED=[{group:'서류',label:'자재 반입 관리'},{group:'서류',label:'검측 · 시험 기록'}];
