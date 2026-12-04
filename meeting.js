@@ -413,9 +413,9 @@ const MOD={
         h('label',{class:'f'},'장소',inp('mtPlace','place',{maxLength:120,placeholder:DEFAULT_PLACE})),
         h('label',{class:'f'},'제목',inp('mtTitle','title',{maxLength:160,placeholder:'예: 기계설비 주간 공정회의'})),
         h('label',{class:'f'},'회의 내용',h('textarea',{id:'mtBody',value:r.body,disabled:lock,rows:14,maxLength:30000,placeholder:'1. 협의 사항\n 가. ...\n2. 조치 사항\n ...',
-          oninput:e=>{r.body=e.target.value;touch(r);const c=$('mtLines');if(c)c.textContent=lineInfo(r);}})),
+          oninput:e=>{r.body=e.target.value;touch(r);const c=$('mtLines');if(c)c.textContent=lineInfo(r);clearTimeout(issT);issT=setTimeout(()=>{const ic=$('mtIss');if(ic)ic.replaceWith(issueCard(r));},500);}})),
         h('div',{class:'fa',style:'justify-content:space-between;align-items:center'},h('span',{class:'savestate',id:'mtSave',text:r._path?'자동 저장됨':''}),h('span',{id:'mtLines',style:'font-size:12px;color:var(--muted)',text:lineInfo(r)})));
-      p.append(card,peopleCard(r));
+      p.append(card,issueCard(r),peopleCard(r));
       const del=h('button',{class:'danger'},'이 회의록 삭제');armed(del,'이 회의록 삭제','한 번 더 누르면 삭제합니다',()=>delRec(r));
       p.append(h('div',{class:'fa'},del));}},
     {id:'sign',label:'현장 서명',render(p){const r=curRec();if(!r){needRec(p,'서명 받을 회의록 없음');return;}
@@ -437,6 +437,23 @@ const MOD={
     drawPreview();}
 };
 function lineInfo(r){const n=wrapLines(r.body).length,n0=G.body[0].n,n1=G.body[1].n;return `양식 ${n}줄`+(n>n0?` · ${1+Math.ceil((n-n0)/n1)}쪽`:' · 1쪽');}
+/* 회의 내용 줄을 체크하면 이슈 · 미해결 사항으로 등록 → 홈 [미해결 이슈] · 달력 마감일에 표시 */
+let issT=0;
+function issueCard(r){const S=A.S,src='meet:'+r.id,mine=()=>S.issues.filter(i=>i.src===src);
+  const lines=[...new Set(r.body.split('\n').map(t=>t.replace(/^\s*(?:\d+[.)]|\(\d+\)|[가-하][.)]|[-·•※▶○●□■◦])\s*/,'').trim()).filter(t=>t.length>=2&&!/^(협의|조치|전달|지시|기타)\s*사항:?$/.test(t)))].slice(0,200);
+  const cos=[...new Set([...(A.companyNames?.()||[]),...r.people.map(p=>p.org).filter(Boolean)])].slice(0,60);
+  const card=h('div',{class:'card',id:'mtIss'},h('h3',null,h('span',null,'이슈 · 미해결 사항으로 올리기'),h('span',{class:'chip c-warn',text:`미해결 ${mine().filter(i=>!i.resolved).length}건`})),
+    h('div',{class:'hint',text:'회의 내용 중 챙겨야 할 줄을 체크하세요. 체크한 줄은 [이슈 · 특이사항]에 등록되어 홈의 미해결 이슈와 달력(마감 기한)에 나옵니다. 체크를 풀면 이슈에서 빠집니다.'}),
+    h('datalist',{id:'mtCoL'},...cos.map(c=>h('option',{value:c}))));
+  if(!lines.length){card.append(h('div',{class:'empty',text:'회의 내용을 적으면 줄마다 체크할 수 있어요.'}));return card;}
+  for(const t of lines){const it=mine().find(i=>i.text===t);
+    const co=h('input',{type:'text',list:'mtCoL',maxLength:40,value:it?.company||'',placeholder:'업체 (비우면 공통)','aria-label':'업체',onchange:()=>{if(it)A.updIssues(xs=>xs.map(x=>x.id===it.id?{...x,company:co.value.trim()}:x),'업체를 바꿨습니다.');}});
+    const due=h('input',{type:'date',value:it?.due||'','aria-label':'마감 기한',title:'마감 기한',onchange:()=>{if(it)A.updIssues(xs=>xs.map(x=>x.id===it.id?{...x,due:due.value||''}:x),'마감 기한을 바꿨습니다.');}});
+    const cb=h('input',{type:'checkbox',checked:!!it,disabled:!!it?.resolved,'aria-label':'이슈로 올리기',onchange:e=>{
+      if(e.target.checked)A.updIssues(xs=>[...xs,{id:uid(),company:co.value.trim(),text:t,level:'warn',date:isDate(r.date)?r.date:TODAY,due:due.value||'',resolved:false,resolvedAt:'',src}],'이슈로 올렸습니다.');
+      else if(it)A.updIssues(xs=>xs.filter(x=>x.id!==it.id),'이슈에서 뺐습니다.');}});
+    card.append(h('label',{class:'mtiss'+(it?' on':'')},cb,h('span',{class:'t',text:t}),co,it?.resolved?h('span',{class:'chip c-ok',text:'해결됨'}):due));}
+  return card;}
 function peopleCard(r){
   const tb=h('tbody');
   r.people.forEach((x,i)=>{const lk=!!x.sig;

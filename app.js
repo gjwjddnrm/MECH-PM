@@ -1020,11 +1020,13 @@ function miniCal(){
   const shift=d=>{const t=new Date(y,m-1+d,1);S_HOME.month=t.getFullYear()+'-'+pad(t.getMonth()+1);refresh();};
   const grid=h('div',{class:'mc-grid'},...[...DOW].map((d,i)=>h('b',{class:i===0?'sun':i===6?'sat':'',text:d})));
   for(let i=0;i<first.getDay();i++)grid.append(h('span'));
-  for(let d=1;d<=n;d++){const k=`${ym}-${pad(d)}`,r=S.reports[k],wd=new Date(y,m-1,d).getDay();
-    grid.append(h('button',{class:['mc-d',k===TODAY?'today':'',r?'has':'',wd===0?'sun':wd===6?'sat':''].join(' '),title:r?`${k} 출력 ${reportCount(r)}명`:k,
-      onclick:()=>{if(r){S.month=k.slice(0,7);location.hash='#manpower';}}},String(d),r?h('i',{text:reportCount(r)}):null));}
+  const open=S.issues.filter(i=>!i.resolved&&i.due);
+  for(let d=1;d<=n;d++){const k=`${ym}-${pad(d)}`,its=open.filter(i=>i.due===k),wd=new Date(y,m-1,d).getDay(),over=its.length&&k<TODAY;
+    grid.append(h('button',{class:['mc-d',k===TODAY?'today':'',its.length?'has':'',over?'over':'',wd===0?'sun':wd===6?'sat':''].join(' '),
+      title:its.length?`${k} 마감 ${its.length}건${over?' (기한 지남)':''}\n`+its.map(i=>`· [${issLabel(issCo(i))}] ${i.text||''}`).join('\n'):k,
+      onclick:()=>{if(its.length)location.hash='#issues';}},String(d),its.length?h('i',{text:its.length}):null));}
   return h('div',{class:'mc'},h('div',{class:'mc-head'},h('button',{class:'ghost','aria-label':'이전 달',onclick:()=>shift(-1)},'‹'),h('b',{text:`${y}.${pad(m)}`}),h('button',{class:'ghost','aria-label':'다음 달',onclick:()=>shift(1)},'›')),grid,
-    h('p',{class:'mc-note',text:'숫자가 있는 날 = 작업일보 저장된 날 (출력 인원)'}));}
+    h('p',{class:'mc-note',text:'숫자 = 그날이 마감 기한인 미해결 이슈 (빨강 = 기한 지남) · 누르면 이슈 목록'}));}
 function tile(ic,label,color,onclick,extra){return h('button',{class:'tile',onclick},h('span',{class:'ti',style:`background:${color}`},icon(ic)),h('span',{class:'tl',text:label}),extra||null);}
 MODULES.push({
   id:'home',group:'홈',label:'홈',icon:'i-home',page:true,
@@ -1060,7 +1062,7 @@ MODULES.push({
     const procBars=h('div',{class:'pbars'},...Object.entries(byProc).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([p,c])=>h('div',{class:'pb'},h('span',{text:p}),h('div',{class:'bar'},h('i',{style:`width:${(c/maxP*100).toFixed(1)}%`})),h('b',{text:fmt(c)}))));
     const iss=h('ul',{class:'hlist'});
     for(const it of st.open.sort((a,b)=>((dueInfo(a)?.d??1e9)<0?0:1)-((dueInfo(b)?.d??1e9)<0?0:1)||(a.level==='bad'?0:1)-(b.level==='bad'?0:1)||issSort(a,b)).slice(0,5)){const [l,c]=LV[it.level]||LV.info;const di=dueInfo(it);
-      iss.append(h('li',null,h('a',{href:'#issues'},h('span',{class:'chip '+c,text:l}),h('span',{class:'tx',text:`[${issLabel(issCo(it))}] `+(it.title||it.text||'(내용 없음)')}),(di?h('span',{class:'chip '+di.c,text:di.t}):h('span',{class:'dt',text:md(it.date)})))));}
+      iss.append(h('li',null,h('a',{href:'#issues'},h('span',{class:'chip '+c,text:l}),h('span',{class:'tx',text:`[${issLabel(issCo(it))}] `+(it.title||it.text||'(내용 없음)')+(String(it.src||'').startsWith('meet:')?' · 회의록':'')}),(di?h('span',{class:'chip '+di.c,text:di.t}):h('span',{class:'dt',text:md(it.date)})))));}
     const more=(href)=>h('a',{class:'more',href},'더보기 +');
     const center=h('section',{class:'hcol hmid'},
       h('div',{class:'hbanner'},h('div',null,h('small',null,'오늘의 현장'),h('h2',{text:S.cfg.site||'현장명을 입력해 주세요'}),
@@ -1286,7 +1288,7 @@ async function boot(){
   }catch(e){gate('folder','저장 폴더를 열지 못했습니다: '+e.message);}
 }
 /* 따로 된 메뉴 파일 등록 (index.html 에서 app.js 보다 먼저 불러옴) */
-const API=Object.freeze({h,icon,$,pad,iso,parse,TODAY,DOW,uid,armed,setStatus,download,Sec,S,MODULES,EXT,save,refresh,openTab,cur,fitPapers,printDoc,loadScript,verifyFile});
+const API=Object.freeze({h,icon,$,pad,iso,parse,TODAY,DOW,uid,armed,setStatus,download,Sec,S,MODULES,EXT,save,refresh,openTab,cur,fitPapers,printDoc,loadScript,verifyFile,updIssues,companyNames});
 for(const reg of (window.MECH_PLUGINS||[]))try{reg(API);}catch(e){console.error('메뉴를 불러오지 못했습니다',e);}
 refresh();boot();
 })();
