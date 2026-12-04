@@ -827,6 +827,44 @@ function planFromLines(lines,baseYear){const ymOf=t=>{let m=t.match(/^(20\d\d)[-
     const k=/공통/.test(lab)?'cm':/(기계.*관리|관리.*기계)/.test(lab)?'mm':/(전기.*관리|관리.*전기)/.test(lab)?'em':/기계/.test(lab)?'mw':/전기/.test(lab)?'ew':/근무/.test(lab)?'days':null;if(!k)continue;hit++;
     head.forEach((m,i)=>out[m][k]=Math.round(nums[nums.length-head.length+i])||0);}
   return hit?out:{};}
+/* 그림으로 된 인원투입 계획표 읽기 — 가로 막대(회색=공통관리, 파랑=기계관리, 초록=전기관리) + 세로 쌓은 막대(파랑=기계 작업, 초록=전기 작업)의 길이를 재서 인원으로 환산 */
+async function pageCanvas(n,w=2000){const pdf=await planPdf();const pg=await pdf.getPage(n),v1=pg.getViewport({scale:1}),vp=pg.getViewport({scale:w/v1.width});
+  const cv=document.createElement('canvas');cv.width=vp.width|0;cv.height=vp.height|0;const ctx=cv.getContext('2d',{willReadFrequently:true});ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);await pg.render({canvasContext:ctx,viewport:vp}).promise;return cv;}
+function chartPlan(cv,nHint){const W=cv.width,H=cv.height,d=cv.getContext('2d',{willReadFrequently:true}).getImageData(0,0,W,H).data,C=new Uint8Array(W*H);
+  for(let i=0,p=0;i<W*H;i++,p+=4){const r=d[p],g=d[p+1],b=d[p+2];C[i]=(b-r>80&&b-g>40)?1:(g-r>40&&g-b>20&&g>110)?2:(Math.abs(r-g)<14&&Math.abs(g-b)<18&&r>70&&r<150)?3:0;}
+  const gap=Math.max(2,Math.round(W/700)),med=a=>{const s=[...a].sort((x,y)=>x-y);return s.length?s[s.length>>1]:0;};
+  // 1) 가로 막대(관리 상주)
+  const bands=[],open={};
+  for(let y=0;y<H;y++){const best={};let c0=0,s=0,e=0,lg=0;
+    const close=()=>{if(c0&&(!best[c0]||e-s>best[c0][1]-best[c0][0]))best[c0]=[s,e];};
+    for(let x=0;x<W;x++){const c=C[y*W+x];if(c&&c===c0&&x-e<=gap){e=x;}else if(c){close();c0=c;s=e=x;}}close();
+    for(const c of [1,2,3]){const r=best[c],ok=r&&r[1]-r[0]>W*.25&&r[1]-r[0]<W*.8;
+      if(ok){if(open[c]&&open[c].y1===y-1){open[c].y1=y;open[c].xs.push(r);}else{open[c]={c,y0:y,y1:y,xs:[r]};bands.push(open[c]);}}}}
+  const hb=bands.filter(b=>b.y1-b.y0>=W*.002&&b.y1-b.y0<=W*.03).map(b=>({c:b.c,y0:b.y0,y1:b.y1,x0:med(b.xs.map(r=>r[0])),x1:med(b.xs.map(r=>r[1]))}));
+  if(!hb.length)return null;
+  const X0=Math.min(...hb.map(b=>b.x0)),X1=Math.max(...hb.map(b=>b.x1)),Y=Math.max(...hb.map(b=>b.y1))+Math.round(W*.012);
+  // 2) 세로 막대 위치 → 한 달 칸 너비
+  const cnt=new Int32Array(W);for(let x=Math.max(0,X0-20);x<Math.min(W,X1+20);x++){let k=0;for(let y=Y;y<H;y++){const c=C[y*W+x];if(c===1||c===2)k++;}cnt[x]=k;}
+  const vb=[];let s=-1;for(let x=0;x<=W;x++){const on=x<W&&cnt[x]>W*.007;if(on&&s<0)s=x;if(!on&&s>=0){if(x-s>W*.006)vb.push((s+x-1)/2);s=-1;}}
+  if(vb.length<3)return null;
+  const p=med(vb.slice(1).map((v,i)=>v-vb[i]).filter(v=>v>W*.008)),nf=(X1-X0)/p,N=nHint&&Math.abs(nHint-nf)<1.6?nHint:Math.round(nf+.25);if(!(N>=2&&N<=72))return null;
+  const off=med(vb.map(cx=>{const i=Math.round((cx-X0)/p-.5);return cx-(X0+p*(i+.5));}));
+  // 3) 달마다 막대 길이
+  const seg=cx=>{cx=Math.round(cx);let y=Y;while(y<H&&!(C[y*W+cx]===1||C[y*W+cx]===2))y++;if(y>=H)return null;const top=y;let nb=0,ng=0,g=0,bot=y;
+    for(;y<H;y++){const c=C[y*W+cx];if(c===1||c===2){g=0;bot=y;if(c===1)nb++;else ng++;}else if(++g>gap+1)break;}return{top,bot,nb,ng};};
+  const cols=[...Array(N)].map((_,i)=>{const cx=X0+p*(i+.5)+off;return{cx,s:seg(cx)};});
+  const base=med(cols.filter(c=>c.s).map(c=>c.s.bot));
+  cols.forEach(c=>{if(c.s&&Math.abs(c.s.bot-base)>W*.01)c.s=null;});
+  const hs=cols.flatMap(c=>c.s?[c.s.nb,c.s.ng]:[]).filter(v=>v>2);if(!hs.length)return null;
+  let unit=0;const mn=Math.min(...hs);for(let k=mn*1.15;k>=Math.max(mn/4,2);k-=.05){if(hs.every(h=>Math.round(h/k)>=1&&Math.abs(h/k-Math.round(h/k))<.3)){unit=k;break;}}
+  if(!unit)return null;
+  const cover=(c,cx)=>hb.filter(b=>b.c===c&&cx>=b.x0-gap&&cx<=b.x1+gap).length;
+  return cols.map(({cx,s})=>({cm:cover(3,cx),mm:cover(1,cx),em:cover(2,cx),mw:s&&s.nb>2?Math.round(s.nb/unit):0,ew:s&&s.ng>2?Math.round(s.ng/unit):0}));}
+/* 첫 달 · 근무일수: 그림 글자 읽기(OCR) */
+async function chartMeta(cv){const w=await ocrWorker();try{const {data}=await w.recognize(cv);const t=(data.text||'').replace(/\s+/g,' ');
+    const m=t.match(/(20\d\d)\s*[.\-년]\s*(\d{1,2})\s*\.?\s*월?\s*[~∼～\-]\s*(20\d\d)\s*[.\-년]\s*(\d{1,2})/),dd=t.match(/근무\s*일\s*수?\s*(\d{2})/);
+    return{start:m&&+m[2]>=1&&+m[2]<=12?`${m[1]}-${pad(+m[2])}`:null,end:m&&+m[4]>=1&&+m[4]<=12?`${m[3]}-${pad(+m[4])}`:null,days:dd&&+dd[1]>=15&&+dd[1]<=31?+dd[1]:null};}
+  finally{w.terminate();}}
 function planDocCard(){const d=planDoc();
   const fi=h('input',{type:'file',accept:'application/pdf,.pdf',hidden:true,onchange:e=>{const f=e.target.files[0];e.target.value='';savePlanDoc(f);}});
   const card=h('div',{class:'card'},h('h3',null,'시공계획서'),fi);
@@ -834,16 +872,25 @@ function planDocCard(){const d=planDoc();
     h('div',{class:'row2'},h('button',{class:'primary',onclick:()=>fi.click()},'시공계획서 PDF 넣기')));return card;}
   const pgIn=h('input',{type:'number',min:1,max:d.pages,value:d.page||1,style:'width:72px','aria-label':'쪽'});
   const cv=h('canvas',{class:'pdpage'}),msg=h('div',{class:'hint2'});
-  const show=async()=>{const n=Math.min(d.pages,Math.max(1,Number(pgIn.value)||1));pgIn.value=n;msg.textContent='쪽을 그리는 중…';try{await renderPlanPage(cv,n);msg.textContent=`${n} / ${d.pages}쪽`;
+  const show=async()=>{const n=Math.min(d.pages,Math.max(1,Number(pgIn.value)||1));pgIn.value=n;msg.textContent='쪽을 그리는 중…';try{await renderPlanPage(cv,n);cv.dataset.drawn='1';msg.textContent=`${n} / ${d.pages}쪽`;
       if(n!==d.page){const c={...S.cfg,planDoc:{...d,page:n}};Sec.writeJSON(P.cfg,c).then(()=>{S.cfg=c;}).catch(()=>{});d.page=n;}}catch(e){msg.textContent=e.message;}};
   const read=async()=>{const n=Number(pgIn.value)||1;msg.textContent='글자를 읽는 중…';try{const lines=await pageLines(n);const by=Number((S.cfg.start||'').slice(0,4))||Number(TODAY.slice(0,4));
       const rows=planFromLines(lines,by),ks=Object.keys(rows).sort();
-      if(!ks.length){msg.textContent=lines.length?`${n}쪽에서 월별 인원표를 찾지 못했어요. 그래프나 그림이면 보면서 아래 칸에 옮겨 적어 주세요.`:`${n}쪽은 글자가 없는 그림(스캔)이에요. 보면서 아래 칸에 옮겨 적어 주세요.`;return;}
-      const ta=$('mplanTa');if(ta){ta.value=ks.map(k=>{const r=rows[k];return [k,r.cm,r.mm,r.em,r.mw,r.ew,r.days||25].join('\t');}).join('\n');ta.dispatchEvent(new Event('planfill'));ta.scrollIntoView({block:'center'});}
-      msg.textContent=`${n}쪽에서 ${ks.length}개월(${ks[0]} ~ ${ks[ks.length-1]})을 읽었어요. 아래 칸에서 확인하고 [저장]을 누르세요.`;}catch(e){msg.textContent=e.message;}};
+      if(ks.length){fill(rows);msg.textContent=`${n}쪽 글자 표에서 ${ks.length}개월(${ks[0]} ~ ${ks[ks.length-1]})을 읽었어요. 아래 칸에서 확인하고 [저장]을 누르세요.`;return;}
+      msg.textContent='그림으로 된 표를 읽는 중… (10~30초)';const pc=await pageCanvas(n);let meta={};try{meta=await chartMeta(pc);}catch(e){}
+      const nH=meta.start&&meta.end&&meta.end>=meta.start?(+meta.end.slice(0,4)-+meta.start.slice(0,4))*12+(+meta.end.slice(5)-+meta.start.slice(5))+1:0,cols=chartPlan(pc,nH);
+      if(!cols){msg.textContent=`${n}쪽에서 인원 막대그래프를 찾지 못했어요. 보면서 아래 칸에 옮겨 적어 주세요.`;return;}
+      const first=Object.keys(S.cfg.mplan?.rows||{}).sort()[0],st=meta.start||first||(S.cfg.start||TODAY).slice(0,7),days=meta.days||25;
+      CH={cols,days,n,end:meta.end,found:!!meta.start};stIn.value=st;fillChart();}catch(e){msg.textContent=e.message;}};
+  let CH=null;const stIn=h('input',{type:'month','aria-label':'첫 달',onchange:()=>CH&&fillChart()});
+  const fill=rows=>{const ks=Object.keys(rows).sort();const ta=$('mplanTa');if(ta){ta.value=ks.map(k=>{const r=rows[k];return [k,r.cm,r.mm,r.em,r.mw,r.ew,r.days||25].join('\t');}).join('\n');ta.dispatchEvent(new Event('planfill'));ta.scrollIntoView({block:'center'});}};
+  const fillChart=()=>{const st=stIn.value;if(!/^\d{4}-\d\d$/.test(st))return;const rows={};CH.cols.forEach((c,i)=>rows[ymAdd(st,i)]={...c,days:CH.days});fill(rows);stIn.parentNode.hidden=false;
+    const last=ymAdd(st,CH.cols.length-1),tot=CH.cols.map(c=>c.cm+c.mm+c.em+c.mw+c.ew),md=tot.reduce((a,b)=>a+b,0)*CH.days;
+    msg.textContent=`${CH.n}쪽 그래프에서 ${CH.cols.length}개월(${st} ~ ${last})을 읽었어요 · 최대 ${Math.max(...tot)}명 · 누계 ${md.toLocaleString()} M/D (월 ${CH.days}일). `+
+      (CH.found?(CH.end&&CH.end!==last?`⚠ 계획서 기간 끝(${CH.end})과 달라요. `:''):'⚠ 첫 달을 찾지 못했어요. 옆 칸에서 첫 달을 맞춰 주세요. ')+'계획서 표의 총투입·누적 공수와 같은지 확인하고 [저장]을 누르세요.';};
   const del=h('button',{class:'ghost'},'빼기');armed(del,'빼기','한 번 더 누르면 뺍니다',async()=>{const c={...S.cfg};delete c.planDoc;if(await save(()=>Sec.writeJSON(P.cfg,c),'시공계획서를 뺐습니다.')){S.cfg=c;Sec.remove?.(d.path).catch(()=>{});PD.doc=null;PD.pdf=null;}refresh();});
-  const det=h('details',{class:'pdview',ontoggle:e=>{if(e.target.open&&!cv.width)show();}},h('summary',null,'인원 투입 계획 쪽 보기'),
-    h('div',{class:'row2',style:'align-items:center'},h('button',{onclick:()=>{pgIn.value=Math.max(1,(Number(pgIn.value)||1)-1);show();}},'◀'),pgIn,h('button',{onclick:()=>{pgIn.value=Math.min(d.pages,(Number(pgIn.value)||1)+1);show();}},'▶'),h('button',{onclick:show},'이 쪽 보기'),h('button',{class:'primary',onclick:read},'이 쪽에서 계획 읽기')),msg,cv);
+  const det=h('details',{class:'pdview',ontoggle:e=>{if(e.target.open&&!cv.dataset.drawn)show();}},h('summary',null,'인원 투입 계획 쪽 보기'),
+    h('div',{class:'row2',style:'align-items:center'},h('button',{onclick:()=>{pgIn.value=Math.max(1,(Number(pgIn.value)||1)-1);show();}},'◀'),pgIn,h('button',{onclick:()=>{pgIn.value=Math.min(d.pages,(Number(pgIn.value)||1)+1);show();}},'▶'),h('button',{onclick:show},'이 쪽 보기'),h('button',{class:'primary',onclick:read},'이 쪽에서 계획 읽기')),msg,h('label',{class:'pdfirst',hidden:true},'첫 달 ',stIn),cv);
   card.append(h('div',{class:'pdinfo'},h('b',{text:d.name}),h('span',{class:'num',text:` · ${d.pages}쪽 · ${(d.size/1048576).toFixed(1)}MB · ${d.savedAt.slice(0,10)} 저장`})),
     h('div',{class:'row2'},h('button',{onclick:()=>openOriginal(d.path)},'PDF 열기'),h('button',{onclick:()=>fi.click()},'다른 파일로 바꾸기'),del),det);
   return card;}
