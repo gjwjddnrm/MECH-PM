@@ -789,9 +789,11 @@ function summarySheets(box,ym,show){
       const g=cnt(e=>catOf(e).endsWith('M')?'관리':'작업 ('+mLabel(catOf(e)==='EW'?'E':'M')+')');
       const t1=h('table',{class:'form sm pinfo'},h('tbody',null,...[['업체',cnt(e=>{const r=(e.company||'').trim();return !r||normCoName(r)===normCoName(mp.company)?mp.company||r:r;})],['직종',cnt(e=>e.trade)],['구분',g],['총누계 출역일수',fmt(ds.length)+'일'],['첫 출역일',ds[0]],['최종 출역일',ds[ds.length-1]]].map(([a,b])=>h('tr',null,h('th',{text:a}),h('td',{text:b||'-'})))));
       const mc={};for(const k of ds)mc[k.slice(0,7)]=(mc[k.slice(0,7)]||0)+1;const ms=[];for(let m=ds[0].slice(0,7);m<=ym&&ms.length<72;m=ymAdd(m,1))ms.push(m);
-      const t2=h('table',{class:'form sm'},h('thead',null,h('tr',null,h('th',{text:'월'}),h('th',{text:'출역일'}))),h('tbody',null,...ms.map(m=>h('tr',{class:m===ym?'cur':''},h('td',{class:'c num',text:m}),N(mc[m]||0)))));
-      const t3=h('table',{class:'form sm'},h('thead',null,h('tr',null,h('th',{text:'날짜'}),h('th',{text:'작업내용'}))),h('tbody',null,...ds.map(k=>h('tr',null,h('td',{class:'c num',text:k}),h('td',{class:'wk',text:[...byD[k]].join(' · ')})))));
-      p.append(h('div',{class:'s3grid'},h('div',null,t1,h('div',{class:'m1h',text:'월별 출역일수'}),t2),h('div',null,h('div',{class:'m1h',text:'일별 출역 내역'}),t3)));}
+      const cal=m=>{const [y,mo]=m.split('-').map(Number),n=new Date(y,mo,0).getDate(),st=new Date(y,mo-1,1).getDay(),cells=[];
+        for(const w of '일월화수목금토')cells.push(h('i',{class:'pcw',text:w}));for(let i=0;i<st;i++)cells.push(h('i'));
+        for(let d=1;d<=n;d++){const k=`${m}-${String(d).padStart(2,'0')}`,on=byD[k],dw=(st+d-1)%7;cells.push(h('i',{class:'pcd'+(on?' on':'')+(dw===0?' sun':dw===6?' sat':''),title:on?`${k} ${[...on].join(' · ')||''}`:'',text:String(d)}));}
+        return h('div',{class:'pcal'+(m===ym?' cur':'')},h('div',{class:'pch'},h('b',{text:`${m.slice(0,4)}.${m.slice(5)}`}),h('span',{text:`${mc[m]||0}일`})),h('div',{class:'pcg'},...cells));};
+      p.append(h('div',{class:'s3grid'},h('div',null,t1,h('div',{class:'hint2',text:'● 출역일 · 날짜에 마우스를 올리면 작업내용'})),h('div',{class:'pcals'},...ms.map(cal))));}
     box.append(h('div',{class:'paper-wrap'},p));}
 }
 function vennSvg(R,fs=1){const nM=R.m+R.mk+R.me+R.mke,nK=R.k+R.mk+R.ke+R.mke,nE=R.e+R.me+R.ke+R.mke;
