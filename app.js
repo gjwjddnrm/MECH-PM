@@ -51,7 +51,7 @@ const saveTasks=()=>Sec.writeJSON(P.tasks,{items:S.tasks,updated:new Date().toIS
 const saveIssues=()=>Sec.writeJSON(P.issues,{items:S.issues,updated:new Date().toISOString()});
 const saveDailyMonth=ym=>{const o={};for(const [k,v] of Object.entries(S.daily))if(k.startsWith(ym))o[k]=v;return Sec.writeJSON(P.daily(ym),{month:ym,days:o});};
 /* 하루 집계용 명단: 이름 있는 줄이 있으면 이름 있는 사람만 1명씩(같은 이름 한 번), 이름 없는 인원수 줄(예: '▶자재승인 2명')은 빼서 이중 집계를 막음. 이름이 하나도 없는 날만 인원수 줄을 씀 */
-const dayEnts=r=>{const es=r?.entries||[];if(!es.some(e=>(e.name||'').trim()))return es;const seen=new Set();return es.filter(e=>{const n=(e.name||'').trim();if(!n||seen.has(n))return false;seen.add(n);return true;});};
+const dayEnts=r=>{const es=r?.entries||[];if(!es.some(e=>(e.name||'').trim()))return es;const seen=new Set();return es.filter(e=>{const n=(e.name||'').trim();if(!n||seen.has(n)||isLabel(n.replace(/\s/g,'')))return false;seen.add(n);return true;});};
 const eCnt=e=>(e.name||'').trim()?1:(Number(e.count)||1);
 const reportCount=r=>dayEnts(r).reduce((s,e)=>s+(eCnt(e)),0);
 const reportGongsu=r=>dayEnts(r).reduce((s,e)=>s+(eCnt(e)),0);   // 공수는 모두 1공수
@@ -328,6 +328,10 @@ function exportCsv(){const ym=S.month,dates=monthDays(ym),keys=dates.filter(k=>S
 /* ---------- PDF 판독 (이 컴퓨터 안에서만) ---------- */
 const PROC_WORDS=['배관','덕트','보온','장비','위생','소방','자동제어','가스','용접','공조','급수','급탕','배수','오수','냉난방','냉온수','기구','도장','관리','설비','방화','스프링클러','소화'];
 const NOT_NAME=new Set(['합계','소계','누계','총계','성명','이름','공종','공정','직종','공수','인원','비고','금일','전일','명일','기계','설비','현장','작업','내용','구분','소속','업체','출력','일보','작업일보','관리','반장','팀장','기사','기능','조공','배관','덕트','보온','장비','위생','소방','가스','용접','공조','기타','오전','오후','야간','연장','날씨','맑음','흐림','비','눈','계','명','일','월','화','수','목','금','토','작성','검토','확인','승인','서명','인','공사','기계실','세대','지하','주차장','합','외','동','층']);
+/* 양식 칸 이름을 사람 이름으로 읽지 않게: 정확히 같은 낱말 + 4글자 칸 이름 끝말 */
+const LABEL_WORDS=new Set(['담당자','작업자','근로자','관리자','감독자','참석자','확인자','작성자','점검자','책임자','교육자','미분류','현장관리','안전관리','작업공종','작업구간','출력인원','작업내용','작업장소','작업일자','작업시간','교육내용','교육시간','교육장소','위험요인','안전대책','전기소장','기계소장','현장소장','현장대리','대리인','공무','소장','작업명','협력사','협력업체']);
+const LABEL_RE=/^[가-힣]{2}(공종|구간|인원|내용|소장|장소|일자|일시|시간|위치|번호|사항|요인|대책|관리|교육|일지|명단|대리|책임|담당)$/;
+const isLabel=s=>LABEL_WORDS.has(s)||LABEL_RE.test(s);
 const TRADE_RE=/(배관공|용접공|덕트공|보온공|조공|반장|기공|팀장|기능공|설비공|위생공|신호수|양중|보통인부|특별인부|용접|배관|덕트|보온)/;
 function findDate(text,fileName){
   const tryRe=(s)=>{let m=s.match(/(20\d{2})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})/);if(m)return `${m[1]}-${pad(m[2])}-${pad(m[3])}`;
@@ -343,7 +347,7 @@ async function readPdf(file){
     rows.sort((a,b)=>b.y-a.y);rows.forEach(r=>{r.items.sort((a,b)=>a.x-b.x);r.text=r.items.map(i=>i.s).join(' ');});pages.push(rows);pg.cleanup();}
   pages.doc=doc;return pages;}
 function parsePage(rows){
-  const entries=[];const isName=s=>/^[가-힣]{2,4}$/.test(s)&&!NOT_NAME.has(s)&&!PROC_WORDS.some(w=>s.includes(w))&&!TRADE_RE.test(s);
+  const entries=[];const isName=s=>/^[가-힣]{2,4}$/.test(s)&&!NOT_NAME.has(s)&&!isLabel(s)&&!PROC_WORDS.some(w=>s.includes(w))&&!TRADE_RE.test(s);
   const procOf=s=>{const w=PROC_WORDS.find(w=>s.includes(w));return w?s.replace(/\s/g,'').slice(0,12):'';};
   const gongsuOf=s=>{const m=s.match(/^(\d(?:\.\d{1,2})?)$/);if(!m)return null;const v=Number(m[1]);return v>0&&v<=3?v:null;};
   // 1) 머리줄(성명) 기준 열 맞추기
