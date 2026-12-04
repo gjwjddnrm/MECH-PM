@@ -703,19 +703,19 @@ const sumK=(o,ks)=>ks.reduce((a,k)=>a+(o?.[k]||0),0);
 const pctTxt=(a,b)=>b?`${(a/b*100).toFixed(1)}%`:'-';
 const rateCls=(a,b)=>!b?'':a/b<.5?'lo':a/b>=.9?'hi':'';
 const SC={plan:'#b9c2d6',act:'#1f4fd1',mgr:'#7a8599',mech:'#1f4fd1',elec:'#e07b16'};
-function barSvg(cats,series,W,H){const L=40,R=10,T=18,B=30,ph=H-T-B,vmax=Math.max(10,...series.flatMap(s=>s.vals)),step=[1,2,5,10,20,25,50,100,200,250,500,1000,2000,2500,5000].find(s=>vmax/s<=5)||Math.ceil(vmax/5),ymax=Math.ceil(vmax/step)*step,y=v=>T+ph-v/ymax*ph;
+function barSvg(cats,series,W,H,fs=1){const L=40*fs,R=10,T=18,B=30*fs,ph=H-T-B,vmax=Math.max(10,...series.flatMap(s=>s.vals)),step=[1,2,5,10,20,25,50,100,200,250,500,1000,2000,2500,5000].find(s=>vmax/s<=5)||Math.ceil(vmax/5),ymax=Math.ceil(vmax/step)*step,y=v=>T+ph-v/ymax*ph;
   const g=sv('svg',{class:'pchart',viewBox:`0 0 ${W} ${H}`,width:W,height:H});
-  for(let v=0;v<=ymax;v+=step)g.append(sv('line',{x1:L,x2:W-R,y1:y(v),y2:y(v),stroke:v?'#e3e6ee':'#8a93a6','stroke-width':1}),sv('text',{x:L-5,y:y(v)+3.5,'text-anchor':'end','font-size':9,fill:'#5d6678'},fmt(v)));
+  for(let v=0;v<=ymax;v+=step)g.append(sv('line',{x1:L,x2:W-R,y1:y(v),y2:y(v),stroke:v?'#e3e6ee':'#8a93a6','stroke-width':1}),sv('text',{x:L-5,y:y(v)+3.5,'text-anchor':'end','font-size':9*fs,fill:'#5d6678'},fmt(v)));
   const slot=(W-L-R)/cats.length,bw=Math.min(34,slot*.8/series.length);
   cats.forEach((c,i)=>{const x0=L+i*slot+(slot-bw*series.length)/2;series.forEach((s,j)=>{const v=s.vals[i]||0,x=x0+j*bw;g.append(sv('rect',{x:x+1,y:y(v),width:bw-2,height:Math.max(0,y(0)-y(v)),fill:s.color}));
-      if(cats.length<=12&&v)g.append(sv('text',{x:x+bw/2,y:y(v)-3,'text-anchor':'middle','font-size':8.5,fill:'#1b2233'},fmt(v)));});
-    if(cats.length<=12||i%3===0)g.append(sv('text',{x:L+i*slot+slot/2,y:H-B+12,'text-anchor':'middle','font-size':9,fill:'#1b2233'},c));});
+      if(cats.length<=12&&v)g.append(sv('text',{x:x+bw/2,y:y(v)-3,'text-anchor':'middle','font-size':8.5*fs,fill:'#1b2233'},fmt(v)));});
+    if(cats.length<=12||i%Math.max(3,Math.ceil(cats.length*34*fs/(W-L-R)))===0)g.append(sv('text',{x:L+i*slot+slot/2,y:H-B+12,'text-anchor':'middle','font-size':9*fs,fill:'#1b2233'},c));});
   return g;}
-function lineSvg(cats,series,W,H){const L=44,R=10,T=14,B=26,ph=H-T-B,vmax=Math.max(10,...series.flatMap(s=>s.vals.filter(v=>v!=null))),step=[10,20,50,100,200,500,1000,2000,2500,5000].find(s=>vmax/s<=5)||Math.ceil(vmax/5),ymax=Math.ceil(vmax/step)*step,y=v=>T+ph-v/ymax*ph,x=i=>L+(cats.length<2?0:i*(W-L-R)/(cats.length-1));
+function lineSvg(cats,series,W,H,fs=1){const L=44*fs,R=10,T=14,B=26*fs,ph=H-T-B,vmax=Math.max(10,...series.flatMap(s=>s.vals.filter(v=>v!=null))),step=[10,20,50,100,200,500,1000,2000,2500,5000].find(s=>vmax/s<=5)||Math.ceil(vmax/5),ymax=Math.ceil(vmax/step)*step,y=v=>T+ph-v/ymax*ph,x=i=>L+(cats.length<2?0:i*(W-L-R)/(cats.length-1));
   const g=sv('svg',{class:'pchart',viewBox:`0 0 ${W} ${H}`,width:W,height:H});
-  for(let v=0;v<=ymax;v+=step)g.append(sv('line',{x1:L,x2:W-R,y1:y(v),y2:y(v),stroke:v?'#e3e6ee':'#8a93a6','stroke-width':1}),sv('text',{x:L-5,y:y(v)+3.5,'text-anchor':'end','font-size':9,fill:'#5d6678'},fmt(v)));
+  for(let v=0;v<=ymax;v+=step)g.append(sv('line',{x1:L,x2:W-R,y1:y(v),y2:y(v),stroke:v?'#e3e6ee':'#8a93a6','stroke-width':1}),sv('text',{x:L-5,y:y(v)+3.5,'text-anchor':'end','font-size':9*fs,fill:'#5d6678'},fmt(v)));
   for(const s of series){let d='';s.vals.forEach((v,i)=>{if(v==null)return;d+=(d?'L':'M')+x(i)+','+y(v);});g.append(sv('path',{d,fill:'none',stroke:s.color,'stroke-width':2,'stroke-dasharray':s.dash||null}));}
-  cats.forEach((c,i)=>{if(i%3===0||i===cats.length-1)g.append(sv('text',{x:x(i),y:H-B+13,'text-anchor':'middle','font-size':9,fill:'#1b2233'},c));});
+  const ev=Math.max(1,Math.ceil(cats.length*34*fs/(W-L-R)));cats.forEach((c,i)=>{if(i%ev===0)g.append(sv('text',{x:x(i),y:H-B+13,'text-anchor':'middle','font-size':9*fs,fill:'#1b2233'},c));});
   return g;}
 const lgdP=items=>h('div',{class:'plgd'},...items.map(([t,c,dash])=>h('span',null,h('i',{style:`background:${dash?'transparent':c};border-top:${dash?`2px dashed ${c}`:'0'}`}),t)));
 function summarySheets(box,ym,show){
@@ -767,13 +767,7 @@ function summarySheets(box,ym,show){
   // ---- 3. 벤다이어그램 (출역일 기준)
   if(!show||show==='s3'){const p=h('div',{class:'paper'});p.append(docTitle('기계-3','출역일 벤다이어그램',`${ym.replace('-','년 ')}월까지`),info.cloneNode(true));
     const R={m:0,k:0,e:0,mk:0,me:0,ke:0,mke:0};for(const k of dates){const f=D[k],key=(f.m>0?'m':'')+(f.mw>0?'k':'')+(f.ew>0?'e':'');if(key)R[key]++;}
-    const nM=R.m+R.mk+R.me+R.mke,nK=R.k+R.mk+R.ke+R.mke,nE=R.e+R.me+R.ke+R.mke,tot=dates.length;
-    const W=640,Hh=520,g=sv('svg',{class:'pchart venn',viewBox:`0 0 ${W} ${Hh}`,width:W,height:Hh});
-    const C=[[250,200,'#7a8599','관리인원 출역일 '+nM],[390,200,SC.act,`${mLabel('M')} 작업일 ${nK}`],[320,320,SC.elec,`${mLabel('E')} 작업일 ${nE}`]],r=150;
-    for(const [x,y,c] of C)g.append(sv('circle',{cx:x,cy:y,r,fill:c,'fill-opacity':.16,stroke:c,'stroke-width':2}));
-    g.append(sv('text',{x:150,y:36,'text-anchor':'middle','font-size':14,'font-weight':700,fill:'#3b4150'},C[0][3]),sv('text',{x:490,y:36,'text-anchor':'middle','font-size':14,'font-weight':700,fill:SC.act},C[1][3]),sv('text',{x:320,y:500,'text-anchor':'middle','font-size':14,'font-weight':700,fill:SC.elec},C[2][3]));
-    const num=(x,y,v)=>g.append(sv('text',{x,y,'text-anchor':'middle','font-size':22,'font-weight':700,fill:'#1b2233'},fmt(v)));
-    num(190,170,R.m);num(450,170,R.k);num(320,410,R.e);num(320,165,R.mk);num(245,300,R.me);num(395,300,R.ke);num(320,250,R.mke);
+    const g=vennSvg(R),tot=dates.length;
     p.append(h('div',{class:'vwrap'},g));
     const rows=[['관리인원만 출역 (시공 없음)',R.m],[`관리 + ${mLabel('M')} 작업`,R.mk],[`관리 + ${mLabel('E')} 작업`,R.me],['관리 + 기계 + 전기 동시 작업',R.mke],['작업인원만 출역 (관리 부재)',R.k+R.e+R.ke],['총 출역일',tot]];
     p.append(h('div',{class:'m1h',text:'영역 해설'}),h('table',{class:'form sm'},h('thead',null,h('tr',null,...['구분','일수','출역일 대비'].map(t=>h('th',{text:t})))),
@@ -781,6 +775,30 @@ function summarySheets(box,ym,show){
       h('div',{class:'p-note',text:"※ 원(집합)은 출역일 기준. 관리인원 원 안에서 기계 · 전기 원과 겹치지 않는 영역이 '시공 없이 관리인원만 출역한 날'입니다."}));
     box.append(h('div',{class:'paper-wrap'},p));}
 }
+function vennSvg(R,fs=1){const nM=R.m+R.mk+R.me+R.mke,nK=R.k+R.mk+R.ke+R.mke,nE=R.e+R.me+R.ke+R.mke;
+  const W=640,Hh=520,g=sv('svg',{class:'pchart venn',viewBox:`0 0 ${W} ${Hh}`,width:W,height:Hh,role:'img','aria-label':'출역일 벤다이어그램'});
+  const C=[[250,200,SC.mgr],[390,200,SC.act],[320,320,SC.elec]],r=150;
+  for(const [x,y,c] of C)g.append(sv('circle',{cx:x,cy:y,r,fill:c,'fill-opacity':.16,stroke:c,'stroke-width':2}));
+  g.append(sv('text',{class:'vt',x:150,y:36,'text-anchor':'middle','font-size':16*fs,'font-weight':700,fill:'#3b4150'},(fs>1?'관리 ':'관리인원 출역일 ')+nM),sv('text',{x:490,y:36,'text-anchor':'middle','font-size':16*fs,'font-weight':700,fill:SC.act},fs>1?`기계 ${nK}`:`${mLabel('M')} 작업일 ${nK}`),sv('text',{x:320,y:500,'text-anchor':'middle','font-size':16*fs,'font-weight':700,fill:SC.elec},fs>1?`전기 ${nE}`:`${mLabel('E')} 작업일 ${nE}`));
+  const num=(x,y,v)=>g.append(sv('text',{class:'vn',x,y,'text-anchor':'middle','font-size':24*fs,'font-weight':700,fill:'#1b2233'},fmt(v)));
+  num(190,170,R.m);num(450,170,R.k);num(320,410,R.e);num(320,165,R.mk);num(245,300,R.me);num(395,300,R.ke);num(320,250,R.mke);return g;}
+const vennCount=dates=>{const {D}=mdData(),R={m:0,k:0,e:0,mk:0,me:0,ke:0,mke:0};for(const k of dates){const f=D[k];if(!f)continue;const key=(f.m>0?'m':'')+(f.mw>0?'k':'')+(f.ew>0?'e':'');if(key)R[key]++;}return R;};
+/* 홈: 투입인원 요약 (기계-1~3 내용을 한 카드에) */
+function homeSummaryCard(){const {A,D}=mdData(),mp=MP(),ym=TODAY.slice(0,7),dates=Object.keys(D).filter(k=>k<=TODAY).sort();if(!dates.length&&!Object.keys(mp.rows).length)return null;
+  const all=[...Object.keys(mp.rows),...Object.keys(A)].sort(),months=[];if(all.length)for(let m=all[0];m<=all[all.length-1]&&months.length<72;m=ymAdd(m,1))months.push(m);
+  const plCum={CM:0,MM:0,EM:0,MW:0,EW:0},acCum={CM:0,MM:0,EM:0,MW:0,EW:0},plAll={CM:0,MM:0,EM:0,MW:0,EW:0};const cp=[],ca=[];let a1=0,a2=0;
+  for(const m of months){const p=planMD(m);for(const k of MKEYS){plAll[k]+=p[k];if(m<=ym){plCum[k]+=p[k];acCum[k]+=A[m]?.[k]||0;}}a1+=sumK(p,MKEYS);cp.push(a1);if(m<=ym){a2+=sumK(A[m],MKEYS);ca.push(a2);}else ca.push(null);}
+  const WK=['MW','EW'],tA=sumK(acCum,MKEYS),tP=sumK(plCum,MKEYS),wA=sumK(acCum,WK),wP=sumK(plCum,WK),tot=sumK(plAll,MKEYS);
+  const tile=(lb,v,cls)=>h('div',{class:'kt '+(cls||'')},h('small',{text:lb}),h('b',{text:v}));
+  const kp=h('div',{class:'ktiles'},tile('누계 실적',fmt(tA)),tile('누계 계획',fmt(tP)),tile('계획 대비',pctTxt(tA,tP),rateCls(tA,tP)),tile('작업인원 누계',fmt(wA)),tile('작업 계획 대비',pctTxt(wA,wP),rateCls(wA,wP)),tile('전체계획 소진율',pctTxt(tA,tot)),tile('총 출역일',fmt(dates.length)+'일'));
+  const ks3=[['MM','MW'],['EM','EW'],['CM']];
+  const bar=barSvg(['M','E','C'].map(mLabel),[{color:SC.plan,vals:ks3.map(k=>sumK(plCum,k))},{color:SC.act,vals:ks3.map(k=>sumK(acCum,k))}],300,200,1.25);
+  const lb=months.map(m=>`${m.slice(2,4)}.${m.slice(5)}`),line=lineSvg(lb,[{color:SC.plan,vals:cp,dash:'5 3'},{color:SC.act,vals:ca}],300,200,1.2);
+  const vn=vennSvg(vennCount(dates),1.9);vn.setAttribute('width',300);vn.setAttribute('height',244);
+  const box=(t,el,lg)=>h('div',{class:'hsbox'},h('div',{class:'hst',text:t}),el,lg||null);
+  return h('div',{class:'hcard'},h('div',{class:'hh'},h('h3',null,`투입인원 요약 (${mp.company||'전체'} · 총누계)`),h('a',{class:'more',href:'#manpower'},'양식 보기 +')),
+    Object.keys(mp.rows).length?null:h('div',{class:'hint2',text:'구분별 월 투입 계획을 넣으면 계획·투입률이 채워집니다 (작업일보 → 기록 · 불러오기).'}),kp,
+    h('div',{class:'hs3'},box('공정별 누계 계획 vs 실적',bar,lgdP([['누계 계획',SC.plan],['누계 실적',SC.act]])),box('누계 계획 vs 누계 실적',line,lgdP([['누계 계획',SC.plan,true],['누계 실적',SC.act]])),box('출역일 벤다이어그램',vn)));}
 /* 구분별 월 투입 계획 입력 (엑셀 [투입계획] 시트를 복사해 붙여 넣기 · CSV) */
 function parseMPlan(text){const rows={};let co='';
   for(const line of String(text||'').split(/\r?\n/)){const c=line.split(/\t|,/).map(s=>s.trim().replace(/^"|"$/g,''));let mi=-1,ym='';
@@ -805,8 +823,9 @@ function mplanCard(){const mp=MP();let cur={company:mp.company,pre:mp.pre,rows:{
   const saveBtn=h('button',{class:'primary',onclick:async()=>{apply();const company=(cur.company||'').trim().slice(0,40),pre=(cur.pre||'').trim().slice(0,10)||'소방';
     const mplan={company,pre,rows:cur.rows};
     // 홈 그래프 · 초과 경고용 월별 합계(M/D)도 같은 업체 줄에 맞춰 둠
-    const procs=procList().map(p=>({...p,monthly:{...(p.monthly||{})}}));let pr=procs.find(p=>company&&normCoName(p.company)===normCoName(company));
-    if(!pr&&company){pr={proc:pre,company,total:0,monthly:{}};procs.push(pr);}
+    const procs=procList().map(p=>({...p,monthly:{...(p.monthly||{})}}));const nm=companyNames().find(c=>normCoName(c)===normCoName(company))||company;
+    let pr=procs.find(p=>company&&normCoName(p.company)===normCoName(company));if(pr)pr.company=nm;
+    if(!pr&&company){pr={proc:pre,company:nm,total:0,monthly:{}};procs.push(pr);}
     if(pr&&Object.keys(cur.rows).length){pr.monthly={};for(const [m,x] of Object.entries(cur.rows))pr.monthly[m]=(x.cm+x.mm+x.em+x.mw+x.ew)*x.days;pr.total=Object.values(pr.monthly).reduce((a,b)=>a+b,0);}
     const c={...S.cfg,mplan,procs};delete c.coPlan;if(await save(()=>Sec.writeJSON(P.cfg,c),'구분별 월 투입 계획을 저장했습니다.'))S.cfg=c;refresh();}},'저장');
   return h('div',{class:'card'},h('h3',null,'구분별 월 투입 계획 (요약 · 월별 양식)'),
@@ -945,7 +964,7 @@ MODULES.push({
       h('div',{class:'hbanner'},h('div',null,h('small',null,'오늘의 현장'),h('h2',{text:S.cfg.site||'현장명을 입력해 주세요'}),
           h('p',{text:st.last?`마지막 작업일보 ${st.last} · 이번 달 출력 ${fmt(monthTotal)}명`:'아직 저장된 작업일보가 없습니다. 작업일보 PDF를 올려 시작하세요.'})),
         ),
-      alertCard(),monthlyChart(),
+      alertCard(),homeSummaryCard(),monthlyChart(),
       h('div',{class:'h2c'},
         h('div',{class:'hcard'},h('div',{class:'hh'},h('h3',null,'최근 작업일보'),more('#manpower')),ks.length?recent:h('div',{class:'empty',text:'저장된 작업일보가 없습니다.'})),
         h('div',{class:'hcard'},h('div',{class:'hh'},h('h3',null,`미해결 이슈 (${st.open.length})`),more('#issues')),st.open.length?iss:h('div',{class:'empty',text:'미해결 이슈가 없습니다.'}))));
