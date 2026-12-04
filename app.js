@@ -229,7 +229,7 @@ function planCard(){const rows=procList().map(p=>({proc:p.proc||'',company:p.com
   const rerender=()=>{tb.replaceChildren();rows.forEach(row);};rerender();
   return h('div',{class:'card'},h('h3',null,'공정 · 협력업체 · 투입 계획'),
     h('div',{class:'hint',text:'공정마다 협력업체를 짝지어 두면 작업일보에서 공정이나 업체 중 하나만 써도 나머지가 자동으로 채워집니다. 총 투입 예상과 월별 계획(M/D = 인원×일)을 넣으면 홈 그래프·기계-1·초과 경고에 쓰입니다.'}),
-    h('div',{class:'scroll'},h('table',{class:'edit plan',style:'min-width:0'},h('thead',null,h('tr',null,...['공정','협력업체','총 예상','누계','투입률',''].map(x=>h('th',{text:x})))),tb)),
+    h('div',{class:'scroll'},h('table',{class:'edit plan',style:'min-width:0'},h('thead',null,h('tr',null,...['공정','협력업체','총 예상(인·일)','누계(인·일)','투입률',''].map(x=>h('th',{text:x})))),tb)),
     h('div',{class:'row2'},h('button',{onclick:()=>{rows.push({proc:'',company:'',total:'',monthly:{}});rerender();}},'+ 공정 추가'),h('button',{class:'primary',onclick:()=>savePlan(rows)},'저장')));}
 async function savePlan(rows){const procs=rows.filter(r=>(r.proc||'').trim()||(r.company||'').trim()).map(r=>({proc:(r.proc||'').trim().slice(0,30),company:(r.company||'').trim().slice(0,40),total:Math.max(0,Math.round(Number(r.total)||0)),monthly:r.monthly||{}}));
   const keys=procs.map(pKey);if(new Set(keys).size!==keys.length){setStatus('같은 업체(공정)가 두 번 들어 있어요. 한 줄로 합쳐 주세요.',5000);return;}
@@ -681,7 +681,7 @@ function mdData(){const A={},D={},co=normCoName(MP().company);
   return{A,D};}
 const sumK=(o,ks)=>ks.reduce((a,k)=>a+(o?.[k]||0),0);
 const pctTxt=(a,b)=>b?`${(a/b*100).toFixed(1)}%`:'-';
-const rateCls=(a,b)=>!b?'':a/b<.5?'lo':a/b>=.9?'hi':'';
+const rateCls=(a,b)=>b&&a>b?'lo':'';   // 빨강 = 계획 초과일 때만
 const SC={plan:'#b9c2d6',act:'#1f4fd1',mgr:'#7a8599',mech:'#1f4fd1',elec:'#e07b16'};
 function barSvg(cats,series,W,H,fs=1){const L=40*fs,R=10,T=18,B=30*fs,ph=H-T-B,vmax=Math.max(10,...series.flatMap(s=>s.vals)),step=[1,2,5,10,20,25,50,100,200,250,500,1000,2000,2500,5000].find(s=>vmax/s<=5)||Math.ceil(vmax/5),ymax=Math.ceil(vmax/step)*step,y=v=>T+ph-v/ymax*ph;
   const g=sv('svg',{class:'pchart',viewBox:`0 0 ${W} ${H}`,width:W,height:H});
@@ -737,7 +737,7 @@ function summarySheets(box,ym,show){
       g('월별 계획 vs 투입',barSvg(lb,[{color:SC.plan,vals:cpl},{color:SC.act,vals:cpA}],400,230),lgdP([['계획',SC.plan],['투입',SC.act]])),
       g('누계 계획 vs 누계 투입',lineSvg(lb,[{color:SC.plan,vals:cumP,dash:'5 3'},{color:SC.act,vals:cumA}],400,230),lgdP([['누계 계획',SC.plan,true],['누계 투입',SC.act]])),
       g('출역일 벤다이어그램',vn,null)));
-    p.append(h('div',{class:'p-note',text:'※ 투입률 50% 미만 빨강 · 90% 이상 초록. 관리/작업, 기계/전기 구분은 직종 글자로 자동 분류 (소장·대리인·공무 → 관리, 전기·전공 → 전기).'}));
+    p.append(h('div',{class:'p-note',text:'※ 단위 인·일: 1명이 하루 나오면 1 (계획 = 그달 인원 × 근무일). 투입률이 100%를 넘어 계획을 초과하면 빨강. 관리/작업, 기계/전기 구분은 직종 글자로 자동 분류 (소장·대리인·공무 → 관리, 전기·전공 → 전기).'}));
     box.append(h('div',{class:'paper-wrap'},p));}
   // ---- 기계-2 업체별 일별 투입현황
   if(!show||show==='s2'){for(const c of order.length?order:[{name:mp.company||'-',key:'',days:{}}]){const p=h('div',{class:'paper'});
@@ -792,7 +792,7 @@ function homeSummaryCard(){const {A,D}=mdData(),mp=MP(),ym=TODAY.slice(0,7),date
   const lb=months.map(m=>`${m.slice(2,4)}.${m.slice(5)}`),line=lineSvg(lb,[{color:SC.plan,vals:cp,dash:'5 3'},{color:SC.act,vals:ca}],300,200,1.2);
   const vn=vennSvg(vennCount(dates),1.9);vn.setAttribute('width',300);vn.setAttribute('height',244);
   const box=(t,el,lg)=>h('div',{class:'hsbox'},h('div',{class:'hst',text:t}),el,lg||null);
-  return h('div',{class:'hcard'},h('div',{class:'hh'},h('h3',null,'투입인원 현황'),h('a',{class:'more',href:'#manpower'},'양식 보기 +')),
+  return h('div',{class:'hcard'},h('div',{class:'hh'},h('h3',null,'투입인원 현황 ',h('small',{class:'unit',text:'단위: 인·일 (1명이 하루 나오면 1)'})),h('a',{class:'more',href:'#manpower'},'양식 보기 +')),
     Object.keys(mp.rows).length?null:h('div',{class:'hint2',text:'구분별 월 투입 계획을 넣으면 계획·투입률이 채워집니다 (작업일보 → 기록 · 불러오기).'}),kp,
     h('div',{class:'hs3'},box('공정별 누계 계획 vs 실적',bar,lgdP([['누계 계획',SC.plan],['누계 실적',SC.act]])),box('누계 계획 vs 누계 실적',line,lgdP([['누계 계획',SC.plan,true],['누계 실적',SC.act]])),box('출역일 벤다이어그램',vn)));}
 /* 시공계획서 PDF — 저장 폴더에 암호화 보관, 인원 투입 계획 쪽을 보며 계획 수량 입력 / 글자로 된 표면 자동으로 읽기 */
