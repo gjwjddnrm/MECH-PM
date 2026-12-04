@@ -50,8 +50,11 @@ async function save(fn,okMsg){try{await fn();if(okMsg)setStatus(okMsg,3500);retu
 const saveTasks=()=>Sec.writeJSON(P.tasks,{items:S.tasks,updated:new Date().toISOString()});
 const saveIssues=()=>Sec.writeJSON(P.issues,{items:S.issues,updated:new Date().toISOString()});
 const saveDailyMonth=ym=>{const o={};for(const [k,v] of Object.entries(S.daily))if(k.startsWith(ym))o[k]=v;return Sec.writeJSON(P.daily(ym),{month:ym,days:o});};
-const reportCount=r=>(r.entries||[]).reduce((s,e)=>s+(Number(e.count)||1),0);
-const reportGongsu=r=>(r.entries||[]).reduce((s,e)=>s+(Number(e.count)||1),0);   // 공수는 모두 1공수
+/* 하루 집계용 명단: 이름 있는 줄이 있으면 이름 있는 사람만 1명씩(같은 이름 한 번), 이름 없는 인원수 줄(예: '▶자재승인 2명')은 빼서 이중 집계를 막음. 이름이 하나도 없는 날만 인원수 줄을 씀 */
+const dayEnts=r=>{const es=r?.entries||[];if(!es.some(e=>(e.name||'').trim()))return es;const seen=new Set();return es.filter(e=>{const n=(e.name||'').trim();if(!n||seen.has(n))return false;seen.add(n);return true;});};
+const eCnt=e=>(e.name||'').trim()?1:(Number(e.count)||1);
+const reportCount=r=>dayEnts(r).reduce((s,e)=>s+(eCnt(e)),0);
+const reportGongsu=r=>dayEnts(r).reduce((s,e)=>s+(eCnt(e)),0);   // 공수는 모두 1공수
 
 function docTitle(no,name,right){return h('div',{class:'doc-title'},h('div',{class:'no',text:no}),h('div',{class:'nm'},h('span',{text:name}),right?h('small',{text:right}):null));}
 function siteTable(extraLabel,extraVal){const c=S.cfg;return h('table',{class:'form'},h('tbody',null,
@@ -178,7 +181,7 @@ const keyLabel=key=>{const p=planOf(key);return p&&p.proc&&p.company?`${p.compan
 function orderKeys(keys){const o=procList().map(pKey);return [...new Set(keys)].sort((a,b)=>{const ia=o.indexOf(a),ib=o.indexOf(b);return (ia<0?99:ia)-(ib<0?99:ib)||a.localeCompare(b,'ko');});}
 function colorIdx(key){const all=orderKeys([...procList().map(pKey),...companyNames()]);const i=all.indexOf(key);return i>=0&&i<6?i+1:0;}   // 6개 넘으면 회색(기타)
 /* 월별 실제 투입: {key:{sum, byDay:{date:n}}} */
-function monthActual(ym){const o={};for(const [k,r] of Object.entries(S.reports))if(k.startsWith(ym))for(const e of r.entries||[]){const c=coOf(e),n=Number(e.count)||1;const x=o[c]=o[c]||{sum:0,byDay:{}};x.sum+=n;x.byDay[k]=(x.byDay[k]||0)+n;}return o;}
+function monthActual(ym){const o={};for(const [k,r] of Object.entries(S.reports))if(k.startsWith(ym))for(const e of dayEnts(r)){const c=coOf(e),n=eCnt(e);const x=o[c]=o[c]||{sum:0,byDay:{}};x.sum+=n;x.byDay[k]=(x.byDay[k]||0)+n;}return o;}
 /* 계획 대비 경고 — bad: 이미 초과, warn: 이 속도면 초과 예상 / 하루 인원 초과 */
 function allPlanAlerts(){const cur=TODAY.slice(0,7),out=planAlerts(cur);
   const ms=[...new Set(procList().flatMap(p=>Object.keys(p.monthly||{})))].filter(m=>m<cur).sort().reverse();
@@ -191,7 +194,7 @@ function planAlerts(ym){ym=ym||TODAY.slice(0,7);const act=monthActual(ym),out=[]
     if(over.length)out.push({level:'warn',key,ym,text:`${lb} 하루 계획 ${perDay}명보다 많이 나온 날 ${over.length}일 (${over.slice(0,4).map(([k,n])=>`${md(k)} ${n}명`).join(', ')}${over.length>4?' …':''})`});}
   return out;}
 function aggregate(keys){const proc={},people={};let tot=0,totG=0;
-  for(const k of keys)for(const e of S.reports[k].entries||[]){
+  for(const k of keys)for(const e of dayEnts(S.reports[k])){
     const p=(e.process||'미분류').trim()||'미분류',c=Number(e.count)||1,g=c;
     proc[p]=proc[p]||{byDay:{},sum:0,g:0};proc[p].byDay[k]=(proc[p].byDay[k]||0)+c;proc[p].sum+=c;proc[p].g+=g;tot+=c;totG+=g;
     const nm=(e.name||'').trim();if(!nm)continue;const P=people[nm]=people[nm]||{name:nm,procs:{},trades:{},byDay:{},days:0,g:0};
@@ -199,7 +202,7 @@ function aggregate(keys){const proc={},people={};let tot=0,totG=0;
   return{proc,people,tot,totG};}
 /* 협력업체별 예상인원 (공사 전체 예상 투입 연인원) — 설정에 암호화 저장 */
 function companyNames(){const s=new Set(procList().map(pKey).filter(Boolean));Object.values(S.reports).forEach(r=>(r.entries||[]).forEach(e=>s.add(coOf(e))));return [...s].sort((a,b)=>a.localeCompare(b,'ko'));}
-function coTotals(){const t={};Object.values(S.reports).forEach(r=>(r.entries||[]).forEach(e=>{const c=coOf(e);t[c]=(t[c]||0)+(Number(e.count)||1);}));return t;}
+function coTotals(){const t={};Object.values(S.reports).forEach(r=>dayEnts(r).forEach(e=>{const c=coOf(e);t[c]=(t[c]||0)+(eCnt(e));}));return t;}
 function parsePlan(text){const out={};let col=-1;
   for(const ln of String(text).split(/\r?\n/)){if(/^\s*#/.test(ln)||!ln.trim())continue;const c=ln.split(/[,\t;]|\s{1,}/).map(x=>x.trim()).filter(Boolean);
     const m=(c[0]||'').match(/^(20\d{2})\s*[-./년]\s*(\d{1,2})/);
@@ -659,7 +662,7 @@ const workOf=e=>(e.work||(!GENERIC_PROC.has(e.process||'')&&!procList().some(p=>
 const topN=(o,n)=>Object.entries(o).sort((a,b)=>b[1]-a[1]).slice(0,n).map(x=>x[0]);
 /* 사람별: 구분(가장 많이 나온 쪽) · 직종 · 이달 작업내용 · 이달 일수 · 총누계(upto 까지) */
 function personStats(upto,ym){const P={};
-  for(const [k,r] of Object.entries(S.reports)){if(k>upto)continue;for(const e of r.entries||[]){const nm=(e.name||'').trim();if(!nm)continue;
+  for(const [k,r] of Object.entries(S.reports)){if(k>upto)continue;for(const e of dayEnts(r)){const nm=(e.name||'').trim();if(!nm)continue;
     const p=P[nm]=P[nm]||{name:nm,gc:{},tc:{},wc:{},m:0,cum:0};const g=grpOf(e);p.gc[g]=(p.gc[g]||0)+1;if(e.trade)p.tc[e.trade]=(p.tc[e.trade]||0)+1;p.cum++;
     if(k.startsWith(ym)){p.m++;const w=workOf(e);if(w)p.wc[w]=(p.wc[w]||0)+1;}}}
   for(const p of Object.values(P)){const gk=topN(p.gc,5);p.g=gk.includes('mgr')&&p.gc.mgr*2>=p.cum?'mgr':gk[0]||'etc';p.trade=topN(p.tc,1)[0]||'';const w=topN(p.wc,2);p.works=w.join(' · ')+(Object.keys(p.wc).length>2?' 외':'');}
@@ -676,7 +679,7 @@ function catOf(e){const g=grpOf(e),t=(e.trade||'')+' '+(e.process||'');
 function planMD(ym){const r=MP().rows[ym];const o={CM:0,MM:0,EM:0,MW:0,EW:0};if(!r)return o;const d=Number(r.days)||25;for(const k of MKEYS)o[k]=(Number(r[k.toLowerCase()])||0)*d;return o;}
 function mdData(){const A={},D={},co=normCoName(MP().company);
   for(const [k,r] of Object.entries(S.reports)){const ym=k.slice(0,7),a=A[ym]=A[ym]||{CM:0,MM:0,EM:0,MW:0,EW:0},f={m:0,mw:0,ew:0};
-    for(const e of r.entries||[]){if(co&&(e.company||'').trim()&&normCoName(e.company)!==co)continue;const c=catOf(e),n=Number(e.count)||1;a[c]+=n;if(c.endsWith('M'))f.m+=n;else if(c==='EW')f.ew+=n;else f.mw+=n;}
+    for(const e of dayEnts(r)){if(co&&(e.company||'').trim()&&normCoName(e.company)!==co)continue;const c=catOf(e),n=eCnt(e);a[c]+=n;if(c.endsWith('M'))f.m+=n;else if(c==='EW')f.ew+=n;else f.mw+=n;}
     if(f.m||f.mw||f.ew)D[k]=f;}
   return{A,D};}
 const sumK=(o,ks)=>ks.reduce((a,k)=>a+(o?.[k]||0),0);
@@ -700,7 +703,7 @@ function lineSvg(cats,series,W,H,fs=1){const L=44*fs,R=10,T=14,B=26*fs,ph=H-T-B,
 const lgdP=items=>h('div',{class:'plgd'},...items.map(([t,c,dash])=>h('span',null,h('i',{style:`background:${dash?'transparent':c};border-top:${dash?`2px dashed ${c}`:'0'}`}),t)));
 /* 업체별 일자 집계: 관리 · 기계 작업 · 전기 작업 · 작업내용 */
 function coData(){const mp=MP(),pk=normCoName(mp.company),C={};
-  for(const [k,r] of Object.entries(S.reports))for(const e of r.entries||[]){const raw=(e.company||'').trim()||companyForProc(e.process)||mp.company||'미지정',key=normCoName(raw)||'미지정';
+  for(const [k,r] of Object.entries(S.reports))for(const e of dayEnts(r)){const raw=(e.company||'').trim()||companyForProc(e.process)||mp.company||'미지정',key=normCoName(raw)||'미지정';
     const c=C[key]=C[key]||{key,name:key===pk&&mp.company?mp.company:raw,days:{}},d=c.days[k]=c.days[k]||{m:0,mw:0,ew:0,wc:{}},n=Number(e.count)||1,ct=catOf(e);
     if(ct.endsWith('M'))d.m+=n;else{if(ct==='EW')d.ew+=n;else d.mw+=n;const w=workOf(e);if(w)d.wc[w]=(d.wc[w]||0)+1;}}
   if(pk&&!C[pk]&&Object.keys(mp.rows).length)C[pk]={key:pk,name:mp.company,days:{}};
@@ -753,7 +756,7 @@ function summarySheets(box,ym,show){
       p.append(h('div',{class:'m1h',text:'계획 대비 투입 (조회월 기준)'}),t2);box.append(h('div',{class:'paper-wrap'},p));}}
   // ---- 기계-3 인원 검색
   if(!show||show==='s3'){const p=h('div',{class:'paper'});p.append(docTitle('기계-3','인원 검색',`${base||ym}까지`));
-    const E={};for(const [k,r] of Object.entries(S.reports)){if(k>mEnd)continue;for(const e of r.entries||[]){const nm=(e.name||'').trim();if(nm)(E[nm]=E[nm]||[]).push([k,e]);}}
+    const E={};for(const [k,r] of Object.entries(S.reports)){if(k>mEnd)continue;for(const e of dayEnts(r)){const nm=(e.name||'').trim();if(nm)(E[nm]=E[nm]||[]).push([k,e]);}}
     const names=Object.keys(E).sort((a,b)=>a.localeCompare(b,'ko')),q=(S.pq||'').trim();
     const inp=h('input',{type:'search',id:'pvP',list:'pvPl',placeholder:'성명 입력',value:S.pq||'',oninput:e=>{S.pq=e.target.value;renderPreviewOnly();}});
     p.append(h('div',{class:'psearch'},h('b',{text:'성명 ▶ '}),inp,h('datalist',{id:'pvPl'},...names.map(n=>h('option',{value:n})))));
@@ -962,7 +965,7 @@ function monthlyChart(){
   const all=[...pm,...rm].sort(),start=all[0],end=[...pm,...rm,TODAY.slice(0,7)].sort().pop();const months=[];for(let m=start;m<=end&&months.length<72;m=ymAdd(m,1))months.push(m);
   const keysAll=orderKeys([...procList().map(pKey).filter(Boolean),...companyNames()]);if(S_HOME.ck&&!keysAll.includes(S_HOME.ck))S_HOME.ck='';
   const keys=S_HOME.ck?[S_HOME.ck]:keysAll;
-  const act={};for(const [k,r] of Object.entries(S.reports))for(const e of r.entries||[]){const c=coOf(e);if(!keys.includes(c))continue;const ym=k.slice(0,7);(act[ym]=act[ym]||{})[c]=(act[ym]?.[c]||0)+(Number(e.count)||1);}
+  const act={};for(const [k,r] of Object.entries(S.reports))for(const e of dayEnts(r)){const c=coOf(e);if(!keys.includes(c))continue;const ym=k.slice(0,7);(act[ym]=act[ym]||{})[c]=(act[ym]?.[c]||0)+(eCnt(e));}
   const plan=m=>keys.reduce((a,c)=>a+planMonth(c,m),0),aSum=m=>Object.values(act[m]||{}).reduce((a,b)=>a+b,0);
   const hasPlan=months.some(m=>plan(m)>0);
   const vmax=Math.max(10,...months.map(m=>Math.max(aSum(m),plan(m))));const step=[10,20,25,50,100,200,250,500,1000].find(s=>vmax/s<=5)||Math.ceil(vmax/5);const ymax=Math.ceil(vmax/step)*step;
@@ -1041,10 +1044,10 @@ MODULES.push({
     // 가운데: 현황
     const ks=Object.keys(S.reports).sort().reverse();
     const recent=h('ul',{class:'hlist'});
-    for(const k of ks.slice(0,6)){const r=S.reports[k];const by={};(r.entries||[]).forEach(e=>{const p=e.process||'미분류';by[p]=(by[p]||0)+(Number(e.count)||1);});
+    for(const k of ks.slice(0,6)){const r=S.reports[k];const by={};dayEnts(r).forEach(e=>{const p=e.process||'미분류';by[p]=(by[p]||0)+(eCnt(e));});
       recent.append(h('li',null,h('a',{href:'#manpower'},h('span',{class:'dt',text:`${md(k)} (${DOW[parse(k).getDay()]})`}),h('span',{class:'tx',text:Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([p,c])=>`${p} ${c}`).join(' · ')}),h('b',{text:`${fmt(reportCount(r))}명`}))));}
     const ym=TODAY.slice(0,7),byProc={};let monthTotal=0;
-    for(const [k,r] of Object.entries(S.reports))if(k.startsWith(ym))(r.entries||[]).forEach(e=>{const p=e.process||'미분류',c=Number(e.count)||1;byProc[p]=(byProc[p]||0)+c;monthTotal+=c;});
+    for(const [k,r] of Object.entries(S.reports))if(k.startsWith(ym))dayEnts(r).forEach(e=>{const p=e.process||'미분류',c=eCnt(e);byProc[p]=(byProc[p]||0)+c;monthTotal+=c;});
     const maxP=Math.max(1,...Object.values(byProc));
     const procBars=h('div',{class:'pbars'},...Object.entries(byProc).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([p,c])=>h('div',{class:'pb'},h('span',{text:p}),h('div',{class:'bar'},h('i',{style:`width:${(c/maxP*100).toFixed(1)}%`})),h('b',{text:fmt(c)}))));
     const iss=h('ul',{class:'hlist'});
