@@ -1059,7 +1059,7 @@ MODULES.push({
       h('div',{class:'hbanner'},h('div',null,h('small',null,'오늘의 현장'),h('h2',{text:S.cfg.site||'현장명을 입력해 주세요'}),
           h('p',{text:st.last?`마지막 작업일보 ${st.last} · 이번 달 출력 ${fmt(monthTotal)}명`:'아직 저장된 작업일보가 없습니다. 작업일보 PDF를 올려 시작하세요.'})),
         ),
-      alertCard(),homeSummaryCard(),monthlyChart(),
+      alertCard(),homeSummaryCard(),
       h('div',{class:'h2c'},
         h('div',{class:'hcard'},h('div',{class:'hh'},h('h3',null,'최근 작업일보'),more('#manpower')),ks.length?recent:h('div',{class:'empty',text:'저장된 작업일보가 없습니다.'})),
         h('div',{class:'hcard'},h('div',{class:'hh'},h('h3',null,`미해결 이슈 (${st.open.length})`),more('#issues')),st.open.length?iss:h('div',{class:'empty',text:'미해결 이슈가 없습니다.'}))));
