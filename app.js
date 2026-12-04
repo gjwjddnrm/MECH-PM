@@ -131,6 +131,20 @@ MODULES.push({
         h('button',{disabled:di===S.drafts.length-1,'aria-label':'다음 날짜',onclick:()=>{S.curD=S.drafts[di+1];refresh();}},'▶'),
         h('button',{class:'ghost',onclick:()=>openTab('load')},'목록')));
       p.append(draftCard(d,di));
+    }},
+    {id:'person',label:'인원 검색',render(p){
+      const cnt={};for(const r of Object.values(S.reports))for(const e of dayEnts(r)){const n=(e.name||'').trim();if(n)cnt[n]=(cnt[n]||0)+1;}
+      const names=Object.entries(cnt).map(([name,days])=>({name,days})).sort((a,b)=>a.name.localeCompare(b.name,'ko'));
+      const inp=h('input',{type:'search',id:'psQ',placeholder:'성명 입력 (예: 고진우)',value:S.pq||'',autocomplete:'off','aria-label':'성명'}),list=h('div',{class:'pslist'}),info=h('div',{class:'hint2'});
+      const hits=()=>{const q=inp.value.trim();return names.filter(n=>!q||n.name.includes(q));};
+      const pick=n=>{S.pq=n;inp.value=n;S.sheet='s3';renderPreviewOnly();draw();};
+      const draw=()=>{const hs=hits();info.textContent=`${hs.length}명${inp.value.trim()?' 찾음':''} · 이름을 누르면 오른쪽에 출역 내역이 나옵니다`;
+        list.replaceChildren(...hs.slice(0,120).map(n=>h('button',{class:'psn'+(n.name===S.pq?' on':''),onclick:()=>pick(n.name)},h('span',{text:n.name}),h('small',{text:`${n.days}일`}))));};
+      const onType=()=>{draw();const q=inp.value.trim();if(cnt[q]&&q!==S.pq)pick(q);};
+      inp.oninput=e=>{if(!e.isComposing)onType();};inp.addEventListener('compositionend',onType);
+      inp.onkeydown=e=>{if(e.key==='Enter'){const f=hits()[0];if(f)pick(f.name);}};
+      draw();
+      p.append(h('div',{class:'card'},h('h3',null,'인원 검색'),inp,info,names.length?list:h('div',{class:'empty',text:'저장된 작업일보에 이름이 아직 없습니다.'})));
     }}],
   preview(box){
     const ym=S.month,dates=monthDays(ym),inMonth=dates.filter(k=>S.reports[k]);
@@ -766,10 +780,9 @@ function summarySheets(box,ym,show){
   if(!show||show==='s3'){const p=h('div',{class:'paper'});p.append(docTitle('기계-3','인원 검색',`${base||ym}까지`));
     const E={};for(const [k,r] of Object.entries(S.reports)){if(k>mEnd)continue;for(const e of dayEnts(r)){const nm=(e.name||'').trim();if(nm)(E[nm]=E[nm]||[]).push([k,e]);}}
     const names=Object.keys(E).sort((a,b)=>a.localeCompare(b,'ko')),q=(S.pq||'').trim();
-    const inp=h('input',{type:'search',id:'pvP',list:'pvPl',placeholder:'성명 입력',value:S.pq||'',oninput:e=>{S.pq=e.target.value;renderPreviewOnly();}});
-    p.append(h('div',{class:'psearch'},h('b',{text:'성명 ▶ '}),inp,h('datalist',{id:'pvPl'},...names.map(n=>h('option',{value:n})))));
+    p.append(h('div',{class:'psearch'},h('b',{text:'성명 ▶ '}),h('span',{class:'psname',text:q||'—'}),h('small',{text:' (왼쪽 [인원 검색] 탭에서 고르기)'})));
     const hit=q?(E[q]?[q]:names.filter(n=>n.includes(q))):[];
-    if(!q)p.append(h('div',{class:'p-empty',text:`이름을 넣으면 그 사람의 출역일과 작업내용이 나옵니다. (${names.length}명)`}));
+    if(!q)p.append(h('div',{class:'p-empty',text:`왼쪽 [인원 검색] 탭에서 이름을 고르면 그 사람의 출역일과 작업내용이 나옵니다. (${names.length}명)`}));
     else if(hit.length!==1)p.append(h('div',{class:'p-empty',text:hit.length?`해당 이름이 ${hit.length}명입니다: ${hit.slice(0,12).join(', ')}${hit.length>12?' 외':''}`:'검색 결과가 없습니다.'}));
     else{const nm=hit[0],L=E[nm].sort((a,b)=>a[0]<b[0]?-1:1),cnt=f=>{const o={};for(const [,e] of L){const v=f(e);if(v)o[v]=(o[v]||0)+1;}return topN(o,1)[0]||'-';};
       const byD={};for(const [k,e] of L){(byD[k]=byD[k]||new Set());const w=workOf(e);if(w)byD[k].add(w);}const ds=Object.keys(byD).sort();
