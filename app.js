@@ -1027,6 +1027,56 @@ function miniCal(){
       onclick:()=>{if(its.length)location.hash='#issues';}},String(d),its.length?h('i',{text:its.length}):null));}
   return h('div',{class:'mc'},h('div',{class:'mc-head'},h('button',{class:'ghost','aria-label':'이전 달',onclick:()=>shift(-1)},'‹'),h('b',{text:`${y}.${pad(m)}`}),h('button',{class:'ghost','aria-label':'다음 달',onclick:()=>shift(1)},'›')),grid,
     h('p',{class:'mc-note',text:'숫자 = 그날이 마감 기한인 미해결 이슈 (빨강 = 기한 지남) · 누르면 이슈 목록'}));}
+/* ===== 현장 날씨 7일 (기상청 KMA 예보 모델 · Open-Meteo 제공) — 좌표(소수 2자리 ≈ 1km)만 보내고 다른 정보는 보내지 않음 ===== */
+const WX={at:0,key:'',data:null,err:'',busy:false};
+const WMO={0:['맑음','☀️'],1:['대체로 맑음','🌤️'],2:['구름 조금','⛅'],3:['흐림','☁️'],45:['안개','🌫️'],48:['안개','🌫️'],51:['이슬비','🌦️'],53:['이슬비','🌦️'],55:['이슬비','🌦️'],56:['어는 비','🌧️'],57:['어는 비','🌧️'],61:['약한 비','🌧️'],63:['비','🌧️'],65:['강한 비','🌧️'],66:['어는 비','🌧️'],67:['어는 비','🌧️'],71:['약한 눈','🌨️'],73:['눈','🌨️'],75:['강한 눈','❄️'],77:['싸락눈','🌨️'],80:['소나기','🌦️'],81:['소나기','🌦️'],82:['강한 소나기','⛈️'],85:['소낙눈','🌨️'],86:['소낙눈','🌨️'],95:['뇌우','⛈️'],96:['뇌우·우박','⛈️'],99:['뇌우·우박','⛈️']};
+const wxLoc=()=>{const w=S.cfg.wx;return w&&Number.isFinite(w.lat)&&Number.isFinite(w.lon)?w:null;};
+const wxNum=v=>{const n=Number(v);return v!=null&&Number.isFinite(n)?n:null;};
+async function wxFetch(force){const L=wxLoc();if(!L||WX.busy)return;const key=`${L.lat},${L.lon}`;if(!force&&WX.key===key&&Date.now()-WX.at<3600e3)return;WX.busy=true;WX.err='';
+  const q=m=>`https://api.open-meteo.com/v1/forecast?latitude=${L.lat}&longitude=${L.lon}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,snowfall_sum&timezone=Asia%2FSeoul&forecast_days=7&wind_speed_unit=ms${m?'&models='+m:''}`;
+  try{let d=null,src='기상청(KMA) 예보 모델';
+    for(const m of ['kma_seamless','']){const r=await fetch(q(m),{credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',mode:'cors'});if(!r.ok)continue;const j=await r.json();const dd=j&&j.daily;
+      if(dd&&Array.isArray(dd.time)&&Array.isArray(dd.temperature_2m_max)&&dd.temperature_2m_max.some(v=>wxNum(v)!=null)){d=dd;if(!m)src='Open-Meteo 종합 모델 (기상청 자료를 받지 못함)';break;}}
+    if(!d)throw new Error();
+    const days=d.time.slice(0,7).map((t,i)=>({date:/^\d{4}-\d{2}-\d{2}$/.test(t)?t:'',code:wxNum(d.weather_code?.[i]),tmax:wxNum(d.temperature_2m_max?.[i]),tmin:wxNum(d.temperature_2m_min?.[i]),
+      rain:wxNum(d.precipitation_sum?.[i]),pop:wxNum(d.precipitation_probability_max?.[i]),wind:wxNum(d.wind_speed_10m_max?.[i]),snow:wxNum(d.snowfall_sum?.[i])})).filter(x=>x.date);
+    WX.data={days,src};WX.key=key;WX.at=Date.now();}
+  catch(e){WX.err='날씨를 받지 못했어요. 인터넷 연결을 확인하고 ↻ 를 눌러 주세요.';}finally{WX.busy=false;}
+  const c=$('wxCard');if(c)c.replaceWith(weatherCard());}
+function wxWarn(x){const o=[];if((x.rain??0)>=1||(x.pop??0)>=60)o.push(['우천','c-info','실외·도장·용접 작업 주의']);if((x.snow??0)>0)o.push(['눈','c-info','미끄럼·자재 보양']);
+  if(x.tmin!=null&&x.tmin<=-5)o.push(['한파','c-bad','배관 동파 · 콘크리트 양생 주의']);if(x.tmax!=null&&x.tmax>=33)o.push(['폭염','c-bad','휴식 · 온열질환 주의']);if(x.wind!=null&&x.wind>=10)o.push(['강풍','c-warn','고소 · 양중 작업 주의']);return o;}
+function weatherCard(){const L=wxLoc(),card=h('div',{class:'hcard wx',id:'wxCard'}),re=()=>{const c=$('wxCard');if(c)c.replaceWith(weatherCard());};
+  card.append(h('div',{class:'hh'},h('h3',null,'현장 날씨 (7일) ',L?h('small',{class:'unit',text:L.label||`${L.lat}, ${L.lon}`}):null),
+    h('div',{style:'display:flex;gap:4px'},L&&!S_HOME.wxEdit?h('button',{class:'ghost',title:'다시 받기','aria-label':'날씨 다시 받기',onclick:()=>wxFetch(true)},'↻'):null,
+      h('button',{class:'ghost',onclick:()=>{S_HOME.wxEdit=!S_HOME.wxEdit;re();}},S_HOME.wxEdit?'닫기':L?'위치 바꾸기':'위치 설정'))));
+  if(!L||S_HOME.wxEdit){const co=h('input',{type:'text',id:'wxCo',value:L?`${L.lat}, ${L.lon}`:'',placeholder:'37.5663, 126.9919',inputMode:'decimal','aria-label':'좌표 (위도, 경도)'}),
+      lb=h('input',{type:'text',id:'wxLb',value:L?.label||'',maxLength:30,placeholder:'예: 을지로3가','aria-label':'위치 이름 (내 화면에만 표시)'}),msg=h('div',{class:'hint2'});
+    const here=h('button',{onclick:()=>{if(!navigator.geolocation){msg.textContent='이 기기는 위치 기능이 없어요. 좌표를 직접 넣어 주세요.';return;}msg.textContent='현재 위치를 찾는 중…';
+      navigator.geolocation.getCurrentPosition(p=>{co.value=`${p.coords.latitude.toFixed(4)}, ${p.coords.longitude.toFixed(4)}`;msg.textContent='현재 위치를 넣었어요. 현장 위치가 맞는지 보고 [저장]을 누르세요.';},()=>{msg.textContent='위치를 받지 못했어요. 좌표를 직접 넣어 주세요.';},{timeout:10000});}},'현재 위치 넣기');
+    const sv=h('button',{class:'primary',onclick:async()=>{const m=co.value.match(/(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)/);const lat=m?+m[1]:NaN,lon=m?+m[2]:NaN;
+      if(!(lat>=33&&lat<=39&&lon>=124&&lon<=132)){msg.textContent='한국 안의 좌표를 "위도, 경도" 순서로 넣어 주세요. 예: 37.5663, 126.9919';return;}
+      const c={...S.cfg,wx:{lat:Math.round(lat*100)/100,lon:Math.round(lon*100)/100,label:lb.value.trim().slice(0,30)}};
+      if(await save(()=>Sec.writeJSON(P.cfg,c),'날씨 위치를 저장했습니다.')){S.cfg=c;S_HOME.wxEdit=false;WX.key='';WX.data=null;WX.err='';}refresh();}},'저장');
+    card.append(h('div',{class:'wxset'},h('label',null,'좌표 (위도, 경도)',co),h('label',null,'위치 이름',lb),h('div',{class:'row2'},here,sv)),msg,
+      h('div',{class:'hint',text:'지도(네이버 · 카카오 · 구글)에서 현장을 오른쪽 클릭해 좌표를 복사해 붙여 넣으세요. 날씨를 받을 때 이 좌표(소수 둘째 자리, 약 1km 단위)만 날씨 서버(Open-Meteo)로 보내고, 현장명 · 위치 이름 · 작업 기록 등 다른 정보는 보내지 않습니다.'}));
+    return card;}
+  const key=`${L.lat},${L.lon}`;
+  if(!WX.data||WX.key!==key){card.append(h('div',{class:'empty',text:WX.err||'날씨를 받는 중…'}));if(!WX.err)setTimeout(()=>wxFetch(),0);return card;}
+  if(Date.now()-WX.at>3600e3)setTimeout(()=>wxFetch(),0);
+  const g=h('div',{class:'wxg'}),grp={};
+  for(const x of WX.data.days){const [t,ic]=WMO[x.code]||['-','·'],d=parse(x.date),w=d.getDay(),ws=wxWarn(x);
+    for(const a of ws)(grp[a[0]]=grp[a[0]]||{tip:a[2],ds:[]}).ds.push(`${d.getMonth()+1}/${d.getDate()}`);
+    g.append(h('div',{class:'wxd'+(x.date===TODAY?' today':'')+(ws.some(a=>a[1]==='c-bad')?' bad':ws.length?' warn':'')},
+      h('b',{class:w===0?'sun':w===6?'sat':'',text:x.date===TODAY?'오늘':`${d.getMonth()+1}/${d.getDate()} (${DOW[w]})`}),
+      h('span',{class:'ic',text:ic,title:t}),h('small',{text:t}),
+      h('span',{class:'tp'},h('em',{class:'hi',text:x.tmax!=null?Math.round(x.tmax)+'°':'-'}),' / ',h('em',{class:'lo',text:x.tmin!=null?Math.round(x.tmin)+'°':'-'})),
+      h('small',{class:'rn',text:`☂ ${x.rain!=null?(Math.round(x.rain*10)/10)+'mm':'-'}${x.pop!=null?` · ${Math.round(x.pop)}%`:''}`}),
+      h('small',{class:'wd',text:`바람 ${x.wind!=null?Math.round(x.wind)+'m/s':'-'}`}),
+      ws.length?h('span',{class:'wxw'},...ws.map(a=>h('span',{class:'chip '+a[1],text:a[0]}))):null));}
+  const notes=Object.entries(grp).map(([k,v])=>`${k} ${v.ds.join(', ')} — ${v.tip}`);
+  card.append(g,notes.length?h('ul',{class:'wxn'},...notes.map(t=>h('li',{text:t}))):null,
+    h('p',{class:'mc-note',text:`${WX.data.src} · Open-Meteo 제공 · ${new Date(WX.at).toTimeString().slice(0,5)} 받음`+(WX.err?' · 새로 받기 실패(이전 자료)':'')}));
+  return card;}
 function tile(ic,label,color,onclick,extra){return h('button',{class:'tile',onclick},h('span',{class:'ti',style:`background:${color}`},icon(ic)),h('span',{class:'tl',text:label}),extra||null);}
 MODULES.push({
   id:'home',group:'홈',label:'홈',icon:'i-home',page:true,
@@ -1068,7 +1118,7 @@ MODULES.push({
       h('div',{class:'hbanner'},h('div',null,h('small',null,'오늘의 현장'),h('h2',{text:S.cfg.site||'현장명을 입력해 주세요'}),
           h('p',{text:st.last?`마지막 작업일보 ${st.last} · 이번 달 출력 ${fmt(monthTotal)}명`:'아직 저장된 작업일보가 없습니다. 작업일보 PDF를 올려 시작하세요.'})),
         ),
-      alertCard(),homeSummaryCard(),
+      weatherCard(),alertCard(),homeSummaryCard(),
       h('div',{class:'h2c'},
         h('div',{class:'hcard'},h('div',{class:'hh'},h('h3',null,'최근 작업일보'),more('#manpower')),ks.length?recent:h('div',{class:'empty',text:'저장된 작업일보가 없습니다.'})),
         h('div',{class:'hcard'},h('div',{class:'hh'},h('h3',null,`미해결 이슈 (${st.open.length})`),more('#issues')),st.open.length?iss:h('div',{class:'empty',text:'미해결 이슈가 없습니다.'}))));
