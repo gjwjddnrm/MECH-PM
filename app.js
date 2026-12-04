@@ -790,22 +790,16 @@ function vennSvg(R,fs=1){const nM=R.m+R.mk+R.me+R.mke,nK=R.k+R.mk+R.ke+R.mke,nE=
   num(190,170,R.m);num(450,170,R.k);num(320,410,R.e);num(320,165,R.mk);num(245,300,R.me);num(395,300,R.ke);num(320,250,R.mke);return g;}
 const vennCount=dates=>{const {D}=mdData(),R={m:0,k:0,e:0,mk:0,me:0,ke:0,mke:0};for(const k of dates){const f=D[k];if(!f)continue;const key=(f.m>0?'m':'')+(f.mw>0?'k':'')+(f.ew>0?'e':'');if(key)R[key]++;}return R;};
 /* 홈: 투입인원 요약 (기계-1~3 내용을 한 카드에) */
-function homeSummaryCard(){const {A,D}=mdData(),mp=MP(),ym=TODAY.slice(0,7),dates=Object.keys(D).filter(k=>k<=TODAY).sort();if(!dates.length&&!Object.keys(mp.rows).length)return null;
-  const all=[...Object.keys(mp.rows),...Object.keys(A)].sort(),months=[];if(all.length)for(let m=all[0];m<=all[all.length-1]&&months.length<72;m=ymAdd(m,1))months.push(m);
-  const plCum={CM:0,MM:0,EM:0,MW:0,EW:0},acCum={CM:0,MM:0,EM:0,MW:0,EW:0},plAll={CM:0,MM:0,EM:0,MW:0,EW:0};const cp=[],ca=[];let a1=0,a2=0;
-  for(const m of months){const p=planMD(m);for(const k of MKEYS){plAll[k]+=p[k];if(m<=ym){plCum[k]+=p[k];acCum[k]+=A[m]?.[k]||0;}}a1+=sumK(p,MKEYS);cp.push(a1);if(m<=ym){a2+=sumK(A[m],MKEYS);ca.push(a2);}else ca.push(null);}
-  const WK=['MW','EW'],tA=sumK(acCum,MKEYS),tP=sumK(plCum,MKEYS),wA=sumK(acCum,WK),wP=sumK(plCum,WK),tot=sumK(plAll,MKEYS);
-  const tile=(lb,v,cls)=>h('div',{class:'kt '+(cls||'')},h('small',{text:lb}),h('b',{text:v}));
-  const {order,plk}=coData(),m01=ym+'-01',base=dates[dates.length-1]||'',sumA=(f,t)=>order.reduce((a,c)=>a+actSum(c,f,t),0),mA=sumA(m01,TODAY),mP=sumK(planMD(ym),MKEYS),cA=sumA('',TODAY),tdA=base?sumA(base,base):0;
-  const kp=h('div',{class:'ktiles'},tile('금일 투입',fmt(tdA)),tile('당월 투입',fmt(mA)),tile('당월 계획',fmt(mP)),tile('당월 투입률',pctTxt(mA,mP),rateCls(mA,mP)),tile('누계 투입',fmt(cA)),tile('누계 계획',fmt(tP)),tile('누계 투입률',pctTxt(cA,tP),rateCls(cA,tP)),tile('전체계획 대비',pctTxt(cA,tot)));
-  const ks3=[['MM','MW'],['EM','EW'],['CM']];
-  const bar=barSvg(['M','E','C'].map(mLabel),[{color:SC.plan,vals:ks3.map(k=>sumK(plCum,k))},{color:SC.act,vals:ks3.map(k=>sumK(acCum,k))}],300,200,1.25);
-  const lb=months.map(m=>`${m.slice(2,4)}.${m.slice(5)}`),line=lineSvg(lb,[{color:SC.plan,vals:cp,dash:'5 3'},{color:SC.act,vals:ca}],300,200,1.2);
-  const vn=vennSvg(vennCount(dates),1.9);vn.setAttribute('width',300);vn.setAttribute('height',244);
-  const box=(t,el,lg)=>h('div',{class:'hsbox'},h('div',{class:'hst',text:t}),el,lg||null);
-  return h('div',{class:'hcard'},h('div',{class:'hh'},h('h3',null,'투입인원 현황 ',h('small',{class:'unit',text:'단위: 인·일 (1명이 하루 나오면 1)'})),h('a',{class:'more',href:'#manpower'},'양식 보기 +')),
-    Object.keys(mp.rows).length?null:h('div',{class:'hint2',text:'구분별 월 투입 계획을 넣으면 계획·투입률이 채워집니다 (작업일보 → 기록 · 불러오기).'}),kp,
-    h('div',{class:'hs3'},box('공정별 누계 계획 vs 실적',bar,lgdP([['누계 계획',SC.plan],['누계 실적',SC.act]])),box('누계 계획 vs 누계 실적',line,lgdP([['누계 계획',SC.plan,true],['누계 실적',SC.act]])),box('출역일 벤다이어그램',vn)));}
+function homeSummaryCard(){const mp=MP(),ym=TODAY.slice(0,7),{order}=coData(),months=planMonths();
+  const dates=[...new Set(order.flatMap(c=>Object.keys(c.days)))].filter(k=>k<=TODAY).sort();if(!dates.length&&!Object.keys(mp.rows).length)return null;
+  const base=dates[dates.length-1]||'',sumA=(f,t)=>order.reduce((a,c)=>a+actSum(c,f,t),0),plan=(f,t)=>months.reduce((a,m)=>m>=f&&m<=t?a+sumK(planMD(m),MKEYS):a,0);
+  const tdA=base?sumA(base,base):0,mA=sumA(ym+'-01',TODAY),mP=plan(ym,ym),cA=sumA('',TODAY),cP=plan('',ym),tot=plan('','9999');
+  const row=(lb,a,p)=>{const r=p?a/p:0;return h('div',{class:'hsr'+(p&&a>p?' over':'')},h('span',{class:'l',text:lb}),h('span',{class:'v num',text:p?`${fmt(a)} / ${fmt(p)}`:fmt(a)}),
+    h('span',{class:'bar2'},h('i',{style:`width:${Math.min(100,r*100).toFixed(1)}%`})),h('b',{class:'num',text:p?pctTxt(a,p):'-'}));};
+  return h('div',{class:'hcard hsum'},h('div',{class:'hh'},h('h3',null,'투입인원 현황 ',h('small',{class:'unit',text:'인·일'})),h('a',{class:'more',href:'#manpower'},'자세히 +')),
+    h('div',{class:'hsg'},h('div',{class:'hst1'},h('small',{text:base?`금일 투입 (${base.slice(5).replace('-','/')})`:'금일 투입'}),h('b',{class:'num',text:fmt(tdA)}),h('small',{text:'명'})),
+      h('div',{class:'hsrs'},row('당월',mA,mP),row('누계',cA,cP),row('전체 계획',cA,tot))),
+    Object.keys(mp.rows).length?null:h('div',{class:'hint2',text:'계획을 넣으면 투입률이 나옵니다 (작업일보 → 기록 · 불러오기).'}));}
 /* 시공계획서 PDF — 저장 폴더에 암호화 보관, 인원 투입 계획 쪽을 보며 계획 수량 입력 / 글자로 된 표면 자동으로 읽기 */
 const PD={doc:null,pdf:null,page:0};
 const planDoc=()=>S.cfg.planDoc||null;

@@ -317,6 +317,11 @@ form.dlg h3{margin:0;font-size:17px}
 .mc-d.has{cursor:pointer;text-decoration:underline;text-underline-offset:2px}
 .mc-d.has:hover{background:var(--hint-bg)}
 .mc-d.today{outline:2px solid var(--form-navy);outline-offset:-2px;font-weight:700}
+.hsg{display:grid;grid-template-columns:110px minmax(0,1fr);gap:14px;align-items:center} .hst1{background:var(--soft);border-radius:8px;padding:10px 6px;display:grid;justify-items:center;gap:0}
+.hst1 small{font-size:11.5px;color:var(--muted)} .hst1 b{font-size:28px;line-height:1.15} .hsrs{display:grid;gap:7px}
+.hsr{display:grid;grid-template-columns:64px 110px minmax(0,1fr) 54px;gap:8px;align-items:center;font-size:12.5px} .hsr .l{color:var(--muted)} .hsr .v{text-align:right} .hsr b{text-align:right}
+.bar2{height:8px;background:var(--soft);border-radius:99px;overflow:hidden} .bar2 i{display:block;height:100%;background:var(--form-navy);border-radius:99px} .hsr.over b{color:var(--bad)} .hsr.over .bar2 i{background:var(--bad)}
+@media (max-width:640px){.hsg{grid-template-columns:1fr}.hsr{grid-template-columns:56px 1fr 46px}.hsr .bar2{grid-column:1/-1;grid-row:2}}
 .wxg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px} .wxd{background:var(--soft);border-radius:8px;padding:8px 4px;display:grid;justify-items:center;gap:2px;text-align:center;border:1px solid transparent}
 .wxd.today{border-color:var(--form-navy)} .wxd.warn{background:color-mix(in srgb,#f59e0b 12%,var(--soft))} .wxd.bad{background:color-mix(in srgb,#dc2626 12%,var(--soft))}
 .wxd b{font-size:12px} .wxd b.sun{color:#c8372d} .wxd b.sat{color:#1f4fd1} .wxd .ic{font-size:24px;line-height:1.2} .wxd small{font-size:11px;color:var(--muted)} .wxd .tp{font-family:var(--mono);font-size:13px;font-weight:700}
@@ -516,6 +521,6 @@ ol.steps code{font-family:var(--mono);background:var(--soft);padding:0 4px;borde
 <script src="lib/pdf.worker.min.js?v=feabdf3097" integrity="sha384-SnzOobpRMLXZ52iJvZm/C0fYw0OQemTXzTjIsdsfMcrCtCEe9qgzxTd3RSklO5x2" crossorigin="anonymous"></script>
 <script src="sec.js?v=102c355231" integrity="sha384-xodPhcAuU/GMNut6pfoSCVIyyyD0SBdwfj5/w2vvqrQHIImWcvxQVADo9dwL8rZT" crossorigin="anonymous"></script>
 <script src="meeting.js?v=02c10e436f" integrity="sha384-i1zXOXsdf6xt77TksyG6lE0FEaPsYnU3PDOUvINTFfSH9N+KDKjYuFUhoMl0Qrha" crossorigin="anonymous"></script>
-<script src="app.js?v=f0094542c3" integrity="sha384-i/baR5+T4S7TMkWeG4lO5kJO+4nrGBQA9EFCbLpFwBjR/gjSvejgA6qVbHm1E7+R" crossorigin="anonymous"></script>
+<script src="app.js?v=c43f26a3a4" integrity="sha384-BoZg/BU+NJ13qUtx4mu7+Kx6AWPv4RCyraU84lIstm1/0HBNcMF1k7dttIlk+T9l" crossorigin="anonymous"></script>
 </body>
 </html>
