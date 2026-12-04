@@ -38,7 +38,7 @@ async function loadAll(){
   S.cfg=(await Sec.readJSON(P.cfg))||{};
   S.tasks=(await Sec.readJSON(P.tasks))?.items||[];
   S.issues=(await Sec.readJSON(P.issues))?.items||[];
-  S.reports={};for(const p of await Sec.list('작업일보')){const r=await Sec.readJSON(p);if(r&&isDate(r.date))S.reports[r.date]=r;}
+  S.reports={};for(const p of await Sec.list('작업일보')){const r=await Sec.readJSON(p);if(r&&isDate(r.date)){const n0=(r.entries||[]).length;r.entries=cleanEnts(r.entries);if(r.entries.length!==n0)Sec.writeJSON(p,r).catch(()=>{});S.reports[r.date]=r;}}
   S.daily={};for(const p of await Sec.list('일일기록')){const m=await Sec.readJSON(p);if(m&&m.days)Object.assign(S.daily,m.days);}
   for(const f of EXT.onLoad)await f();
   // 암호화 전 버전에서 평문으로 저장된 원본 PDF가 있으면 암호화해서 옮김
@@ -52,6 +52,9 @@ const saveIssues=()=>Sec.writeJSON(P.issues,{items:S.issues,updated:new Date().t
 const saveDailyMonth=ym=>{const o={};for(const [k,v] of Object.entries(S.daily))if(k.startsWith(ym))o[k]=v;return Sec.writeJSON(P.daily(ym),{month:ym,days:o});};
 /* 하루 집계용 명단: 이름 있는 줄이 있으면 이름 있는 사람만 1명씩(같은 이름 한 번), 이름 없는 인원수 줄(예: '▶자재승인 2명')은 빼서 이중 집계를 막음. 이름이 하나도 없는 날만 인원수 줄을 씀 */
 const dayEnts=r=>{const es=r?.entries||[];if(!es.some(e=>(e.name||'').trim()))return es;const seen=new Set();return es.filter(e=>{const n=(e.name||'').trim();if(!n||seen.has(n)||isLabel(n.replace(/\s/g,'')))return false;seen.add(n);return true;});};
+/* 저장된 명단 정리: 양식 칸 이름 줄 빼기 · 같은 이름은 한 줄로 (빈 칸은 뒤 줄 내용으로 채움). 이름 빈 줄은 그대로 */
+const cleanEnts=es=>{const out=[],by=new Map();for(const e of es||[]){const n=(e.name||'').replace(/\s/g,'');if(!n){out.push(e);continue;}if(isLabel(n))continue;
+    const k=by.get(n);if(k){for(const f of ['process','trade','work','company'])if((!k[f]||k[f]==='미분류')&&e[f]&&e[f]!=='미분류')k[f]=e[f];continue;}const c={...e};by.set(n,c);out.push(c);}return out;};
 const eCnt=e=>(e.name||'').trim()?1:(Number(e.count)||1);
 const reportCount=r=>dayEnts(r).reduce((s,e)=>s+(eCnt(e)),0);
 const reportGongsu=r=>dayEnts(r).reduce((s,e)=>s+(eCnt(e)),0);   // 공수는 모두 1공수
@@ -524,6 +527,7 @@ async function readScanned(file,doc,progress){
       for(const r of P.rows){let n=hangul(r.name.text).replace(/[ /]/g,'');const conf=r.name.conf;
         let fx=n;for(let k=0;k<3;k++){const nx=fixName(fx,nf);if(nx===fx)break;fx=nx;}if(fx!==n){fixes.push(`${n}→${fx}`);n=fx;}
         if(!/[가-힣]/.test(n)){blank++;continue;}   // 얼룩만 있고 글자가 안 읽힌 칸은 뺌
+        if(isLabel(n))continue;   // 양식 칸 이름(담당자·출력인원 등)은 사람이 아님
         const ok=/^[가-힣]{2,4}$/.test(n);if(!ok||conf<70)flags++;
         entries.push({name:n,process:proc,trade:fixTrade(r.trade.text),work:cleanWork(r.work?.text),gongsu:1,count:1,_chk:!ok||conf<70});}
       const cnt=parseInt((P.count.text.match(/\d+/)||[''])[0],10);
@@ -543,7 +547,7 @@ async function readScanned(file,doc,progress){
   const wf={};for(const d of Object.values(drafts))for(const e of d.entries)if(e.work)wf[e.work]=(wf[e.work]||0)+1;
   const wfix=w=>{let best=w,bn=wf[w]||0;for(const [k,n] of Object.entries(wf))if(n>bn&&n>=2&&jd(w,k)<=Math.max(1,Math.floor(jamo(k).length*.2))){best=k;bn=n;}return best;};
   for(const d of Object.values(drafts))for(const e of d.entries)if(e.work)e.work=wfix(e.work);
-  return Object.values(drafts).map(d=>{if(!d.entries.length)d.entries=[{name:'',process:'',trade:'',gongsu:1,count:1}];return d;});
+  return Object.values(drafts).map(d=>{d.entries=cleanEnts(d.entries);if(!d.entries.length)d.entries=[{name:'',process:'',trade:'',gongsu:1,count:1}];return d;});
 }
 
 /* 여러 날짜가 한 파일에 있으면 그 날짜의 쪽만 떼어 원본으로 보관 */
@@ -1193,7 +1197,7 @@ Sec.onBeforeLock(async()=>{
 async function restoreDrafts(){
   const o=await Sec.readJSON(P.draft);if(!o)return;
   const blobs=new Map();
-  for(const d of o.drafts||[]){if(d.pdfIdx!=null){if(!blobs.has(d.pdfIdx))blobs.set(d.pdfIdx,await Sec.readBlob(P.draftPdf(d.pdfIdx),'application/pdf'));const b=blobs.get(d.pdfIdx);if(b)d.fileObj=b;delete d.pdfIdx;}S.drafts.push(d);}
+  for(const d of o.drafts||[]){if(Array.isArray(d.entries)){d.entries=cleanEnts(d.entries);if(!d.entries.length)d.entries=[{name:'',process:'',trade:'',gongsu:1,count:1}];}if(d.pdfIdx!=null){if(!blobs.has(d.pdfIdx))blobs.set(d.pdfIdx,await Sec.readBlob(P.draftPdf(d.pdfIdx),'application/pdf'));const b=blobs.get(d.pdfIdx);if(b)d.fileObj=b;delete d.pdfIdx;}S.drafts.push(d);}
   for(const i of blobs.keys())await Sec.remove(P.draftPdf(i));
   await Sec.remove(P.draft);
   if(S.drafts.length){S.tab.manpower=S.drafts.length>1?'load':'direct';setStatus(`잠그기 전에 작성 중이던 작업일보 ${S.drafts.length}건을 되살렸습니다.`,6000);}
