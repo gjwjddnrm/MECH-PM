@@ -111,7 +111,7 @@ MODULES.push({
         ks.length?h('div',{class:'row2'},h('button',{onclick:()=>{ks.forEach(k=>S.checked.add(k));refresh();}},'전체 선택'),h('button',{onclick:()=>{S.checked.clear();refresh();}},'선택 해제')):null,
         ks.length?list:h('div',{class:'empty',text:Object.keys(S.reports).length?'이 달에 저장된 작업일보가 없습니다.':'아직 저장된 기록이 없어요. 작업일보를 올리거나 [새로 작성] 후 "새 기록 저장"을 눌러 주세요.'}),
         ks.length?del:null,h('div',{class:'hint',text:'기록을 누르면 "직접 작성" 탭에서 내용을 고칠 수 있어요.'})));
-      p.append(planCard(),mplanCard());
+      p.append(planDocCard(),mplanCard(),planCard());
     }},
     {id:'direct',label:'직접 작성',render(p){
       if(!S.drafts.length){p.append(h('div',{class:'card'},h('h3',null,'작성 중인 작업일보 없음'),
@@ -799,6 +799,54 @@ function homeSummaryCard(){const {A,D}=mdData(),mp=MP(),ym=TODAY.slice(0,7),date
   return h('div',{class:'hcard'},h('div',{class:'hh'},h('h3',null,`투입인원 요약 (${mp.company||'전체'} · 총누계)`),h('a',{class:'more',href:'#manpower'},'양식 보기 +')),
     Object.keys(mp.rows).length?null:h('div',{class:'hint2',text:'구분별 월 투입 계획을 넣으면 계획·투입률이 채워집니다 (작업일보 → 기록 · 불러오기).'}),kp,
     h('div',{class:'hs3'},box('공정별 누계 계획 vs 실적',bar,lgdP([['누계 계획',SC.plan],['누계 실적',SC.act]])),box('누계 계획 vs 누계 실적',line,lgdP([['누계 계획',SC.plan,true],['누계 실적',SC.act]])),box('출역일 벤다이어그램',vn)));}
+/* 시공계획서 PDF — 저장 폴더에 암호화 보관, 인원 투입 계획 쪽을 보며 계획 수량 입력 / 글자로 된 표면 자동으로 읽기 */
+const PD={doc:null,pdf:null,page:0};
+const planDoc=()=>S.cfg.planDoc||null;
+async function savePlanDoc(file){if(!file)return;if(!/\.pdf$/i.test(file.name)&&file.type!=='application/pdf'){setStatus('PDF 파일만 넣을 수 있어요.',4000);return;}if(file.size>150e6){setStatus('파일이 너무 큽니다 (150MB까지).',4000);return;}
+  try{setStatus('시공계획서를 암호화해서 저장하는 중…');const buf=await file.arrayBuffer();const doc=await pdfjsLib.getDocument({data:buf.slice(0),isEvalSupported:false,cMapUrl:'lib/cmaps/',cMapPacked:true}).promise;
+    const path=`시공계획서/${TODAY}_${uid()}`;await Sec.writeBlob(path,new Blob([buf],{type:'application/pdf'}));const old=planDoc();
+    const pd={path,name:String(file.name).slice(0,120),size:file.size,pages:doc.numPages,savedAt:new Date().toISOString(),page:Math.min(doc.numPages,old?.page||13)};
+    const c={...S.cfg,planDoc:pd};if(await save(()=>Sec.writeJSON(P.cfg,c),'시공계획서를 저장했습니다.')){S.cfg=c;PD.doc=null;PD.pdf=null;if(old&&old.path!==path)Sec.remove?.(old.path).catch(()=>{});}
+    refresh();}catch(e){setStatus('PDF를 열지 못했어요: '+e.message,6000);}}
+async function planPdf(){const d=planDoc();if(!d)return null;if(PD.doc===d.path&&PD.pdf)return PD.pdf;const b=await Sec.readBlob(d.path,'application/pdf');if(!b)throw new Error('저장 폴더에서 시공계획서를 찾지 못했습니다.');
+  PD.pdf=await pdfjsLib.getDocument({data:await b.arrayBuffer(),isEvalSupported:false,cMapUrl:'lib/cmaps/',cMapPacked:true}).promise;PD.doc=d.path;return PD.pdf;}
+async function renderPlanPage(cv,n){const pdf=await planPdf();const pg=await pdf.getPage(n),v1=pg.getViewport({scale:1}),sc=Math.min(2,1400/v1.width),vp=pg.getViewport({scale:sc});
+  cv.width=vp.width|0;cv.height=vp.height|0;const ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);await pg.render({canvasContext:ctx,viewport:vp}).promise;}
+/* 쪽 글자 → 줄 (같은 높이끼리 묶고 칸은 탭으로) */
+async function pageLines(n){const pdf=await planPdf();const pg=await pdf.getPage(n);const tc=await pg.getTextContent();const rows=[];
+  for(const it of tc.items){const t=(it.str||'').trim();if(!t)continue;const y=it.transform[5],x=it.transform[4];let r=rows.find(r=>Math.abs(r.y-y)<3);if(!r){r={y,items:[]};rows.push(r);}r.items.push({x,t});}
+  return rows.sort((a,b)=>b.y-a.y).map(r=>r.items.sort((a,b)=>a.x-b.x).map(i=>i.t));}
+function planFromLines(lines,baseYear){const ymOf=t=>{let m=t.match(/^(20\d\d)[-./년\s]*(\d{1,2})월?$/);if(m)return`${m[1]}-${pad(+m[2])}`;m=t.match(/^'?(\d\d)[./년]\s*(\d{1,2})월?$/);if(m)return`20${m[1]}-${pad(+m[2])}`;return null;};
+  // 1) 한 줄 = 한 달
+  const r1=parseMPlan(lines.map(l=>l.map(t=>ymOf(t)||t).join('\t')).join('\n'));if(Object.keys(r1.rows).length>=3)return r1.rows;
+  // 2) 가로 표: 월이 머리줄에 나란히
+  let head=null;for(const l of lines){const ms=l.map(ymOf).filter(Boolean);if(ms.length>=3){head=ms;break;}}
+  if(!head){for(const l of lines){const ms=l.map(t=>{const m=t.match(/^(\d{1,2})월$/);return m?+m[1]:null;}).filter(v=>v);if(ms.length>=3&&baseYear){let y=baseYear,prev=0;head=ms.map(m=>{if(m<prev)y++;prev=m;return`${y}-${pad(m)}`;});break;}}}
+  if(!head)return{};const out={};head.forEach(m=>out[m]={cm:0,mm:0,em:0,mw:0,ew:0,days:25});let hit=0;
+  for(const l of lines){const lab=l.filter(t=>!/^[\d.,]+$/.test(t)).join(''),nums=l.filter(t=>/^[\d.,]+$/.test(t)).map(t=>Number(t.replace(/,/g,'')));if(nums.length<head.length)continue;
+    const k=/공통/.test(lab)?'cm':/(기계.*관리|관리.*기계)/.test(lab)?'mm':/(전기.*관리|관리.*전기)/.test(lab)?'em':/기계/.test(lab)?'mw':/전기/.test(lab)?'ew':/근무/.test(lab)?'days':null;if(!k)continue;hit++;
+    head.forEach((m,i)=>out[m][k]=Math.round(nums[nums.length-head.length+i])||0);}
+  return hit?out:{};}
+function planDocCard(){const d=planDoc();
+  const fi=h('input',{type:'file',accept:'application/pdf,.pdf',hidden:true,onchange:e=>{const f=e.target.files[0];e.target.value='';savePlanDoc(f);}});
+  const card=h('div',{class:'card'},h('h3',null,'시공계획서'),fi);
+  if(!d){card.append(h('div',{class:'hint',text:'시공계획서 PDF를 넣어 두면 저장 폴더에 암호화해서 보관하고, 인원 투입 계획 쪽을 옆에 띄워 놓고 아래 [구분별 월 투입 계획]에 계획 수량을 넣을 수 있어요. 계획표가 글자로 된 PDF면 자동으로 읽어 옵니다.'}),
+    h('div',{class:'row2'},h('button',{class:'primary',onclick:()=>fi.click()},'시공계획서 PDF 넣기')));return card;}
+  const pgIn=h('input',{type:'number',min:1,max:d.pages,value:d.page||1,style:'width:72px','aria-label':'쪽'});
+  const cv=h('canvas',{class:'pdpage'}),msg=h('div',{class:'hint2'});
+  const show=async()=>{const n=Math.min(d.pages,Math.max(1,Number(pgIn.value)||1));pgIn.value=n;msg.textContent='쪽을 그리는 중…';try{await renderPlanPage(cv,n);msg.textContent=`${n} / ${d.pages}쪽`;
+      if(n!==d.page){const c={...S.cfg,planDoc:{...d,page:n}};Sec.writeJSON(P.cfg,c).then(()=>{S.cfg=c;}).catch(()=>{});d.page=n;}}catch(e){msg.textContent=e.message;}};
+  const read=async()=>{const n=Number(pgIn.value)||1;msg.textContent='글자를 읽는 중…';try{const lines=await pageLines(n);const by=Number((S.cfg.start||'').slice(0,4))||Number(TODAY.slice(0,4));
+      const rows=planFromLines(lines,by),ks=Object.keys(rows).sort();
+      if(!ks.length){msg.textContent=lines.length?`${n}쪽에서 월별 인원표를 찾지 못했어요. 그래프나 그림이면 보면서 아래 칸에 옮겨 적어 주세요.`:`${n}쪽은 글자가 없는 그림(스캔)이에요. 보면서 아래 칸에 옮겨 적어 주세요.`;return;}
+      const ta=$('mplanTa');if(ta){ta.value=ks.map(k=>{const r=rows[k];return [k,r.cm,r.mm,r.em,r.mw,r.ew,r.days||25].join('\t');}).join('\n');ta.dispatchEvent(new Event('planfill'));ta.scrollIntoView({block:'center'});}
+      msg.textContent=`${n}쪽에서 ${ks.length}개월(${ks[0]} ~ ${ks[ks.length-1]})을 읽었어요. 아래 칸에서 확인하고 [저장]을 누르세요.`;}catch(e){msg.textContent=e.message;}};
+  const del=h('button',{class:'ghost'},'빼기');armed(del,'빼기','한 번 더 누르면 뺍니다',async()=>{const c={...S.cfg};delete c.planDoc;if(await save(()=>Sec.writeJSON(P.cfg,c),'시공계획서를 뺐습니다.')){S.cfg=c;Sec.remove?.(d.path).catch(()=>{});PD.doc=null;PD.pdf=null;}refresh();});
+  const det=h('details',{class:'pdview',ontoggle:e=>{if(e.target.open&&!cv.width)show();}},h('summary',null,'인원 투입 계획 쪽 보기'),
+    h('div',{class:'row2',style:'align-items:center'},h('button',{onclick:()=>{pgIn.value=Math.max(1,(Number(pgIn.value)||1)-1);show();}},'◀'),pgIn,h('button',{onclick:()=>{pgIn.value=Math.min(d.pages,(Number(pgIn.value)||1)+1);show();}},'▶'),h('button',{onclick:show},'이 쪽 보기'),h('button',{class:'primary',onclick:read},'이 쪽에서 계획 읽기')),msg,cv);
+  card.append(h('div',{class:'pdinfo'},h('b',{text:d.name}),h('span',{class:'num',text:` · ${d.pages}쪽 · ${(d.size/1048576).toFixed(1)}MB · ${d.savedAt.slice(0,10)} 저장`})),
+    h('div',{class:'row2'},h('button',{onclick:()=>openOriginal(d.path)},'PDF 열기'),h('button',{onclick:()=>fi.click()},'다른 파일로 바꾸기'),del),det);
+  return card;}
 /* 구분별 월 투입 계획 입력 (엑셀 [투입계획] 시트를 복사해 붙여 넣기 · CSV) */
 function parseMPlan(text){const rows={};let co='';
   for(const line of String(text||'').split(/\r?\n/)){const c=line.split(/\t|,/).map(s=>s.trim().replace(/^"|"$/g,''));let mi=-1,ym='';
@@ -810,7 +858,7 @@ function parseMPlan(text){const rows={};let co='';
     rows[ym]={cm,mm,em,mw,ew,days};}
   return{rows,company:co};}
 function mplanCard(){const mp=MP();let cur={company:mp.company,pre:mp.pre,rows:{...mp.rows}};
-  const ta=h('textarea',{rows:6,placeholder:'엑셀 [투입계획] 시트에서 업체 · 월 · 공통관리 · 기계관리 · 전기관리 · 기계작업 · 전기작업 · (계) · 월 근무일 칸을 복사해 붙여 넣으세요.\n예) 2026-09  1  1  1  1  1  25',style:'width:100%;font-family:var(--mono);font-size:12px'});
+  const ta=h('textarea',{id:'mplanTa',rows:6,placeholder:'엑셀 [투입계획] 시트에서 업체 · 월 · 공통관리 · 기계관리 · 전기관리 · 기계작업 · 전기작업 · (계) · 월 근무일 칸을 복사해 붙여 넣으세요.\n예) 2026-09  1  1  1  1  1  25',style:'width:100%;font-family:var(--mono);font-size:12px'});
   const ks=Object.keys(cur.rows).sort();ta.value=ks.map(k=>{const r=cur.rows[k];return [k,r.cm,r.mm,r.em,r.mw,r.ew,r.days].join('\t');}).join('\n');
   const info=h('div',{class:'hint2'});
   const coIn=h('input',{type:'text',value:cur.company,placeholder:'㈜케이텔',style:'width:140px','aria-label':'업체',oninput:e=>{cur.company=e.target.value;}});
@@ -818,7 +866,7 @@ function mplanCard(){const mp=MP();let cur={company:mp.company,pre:mp.pre,rows:{
   const apply=()=>{const r=parseMPlan(ta.value);cur.rows=r.rows;if(r.company&&!coIn.value.trim()){cur.company=r.company;coIn.value=r.company;}
     const k=Object.keys(r.rows).sort();let t={CM:0,MM:0,EM:0,MW:0,EW:0};for(const m of k){const x=r.rows[m];for(const q of MKEYS)t[q]+=x[q.toLowerCase()]*x.days;}
     info.textContent=k.length?`${k.length}개월 (${k[0]} ~ ${k[k.length-1]}) · 관리 ${fmt(t.CM+t.MM+t.EM)} · 작업 ${fmt(t.MW+t.EW)} · 합계 ${fmt(sumK(t,MKEYS))} M/D`:'계획 없음';};
-  ta.oninput=apply;apply();
+  ta.oninput=apply;ta.addEventListener('planfill',apply);apply();
   const fi=h('input',{type:'file',accept:'.csv,.txt,text/csv,text/plain',hidden:true,onchange:async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>1e6){setStatus('파일이 너무 큽니다.');return;}ta.value=await f.text();apply();}});
   const saveBtn=h('button',{class:'primary',onclick:async()=>{apply();const company=(cur.company||'').trim().slice(0,40),pre=(cur.pre||'').trim().slice(0,10)||'소방';
     const mplan={company,pre,rows:cur.rows};
