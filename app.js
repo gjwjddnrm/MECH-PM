@@ -1038,6 +1038,30 @@ function miniCal(){
     h('p',{class:'mc-note',text:'숫자 = 그날이 마감 기한인 미해결 이슈 (빨강 = 기한 지남) · 누르면 이슈 목록'}));}
 /* ===== 현장 날씨 7일 (기상청 KMA 예보 모델 · Open-Meteo 제공) — 좌표(소수 2자리 ≈ 1km)만 보내고 다른 정보는 보내지 않음 ===== */
 const WX={at:0,key:'',data:null,err:'',busy:false};
+/* 날씨 위치 고르기 지도 — 외부 스크립트 없이 OpenStreetMap 그림 타일만 사용 */
+function mapPicker(pin,onPick){const T=256,W=z=>T*2**z,clampLat=v=>Math.max(-85,Math.min(85,v));
+  const px=(la,lo,z)=>{const r=clampLat(la)*Math.PI/180;return[(lo+180)/360*W(z),(1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*W(z)];};
+  const ll=(x,y,z)=>[Math.atan(Math.sinh(Math.PI*(1-2*y/W(z))))*180/Math.PI,x/W(z)*360-180];
+  let z=pin?15:7,[cx,cy]=px(...(pin||[36.4,127.8]),z),P=pin?[...pin]:null;
+  const tiles=h('div',{class:'mpt'}),mk=h('div',{class:'mpk',text:'📍'}),box=h('div',{class:'mpbox',tabIndex:0,'aria-label':'날씨 위치 지도 (끌어서 이동, 눌러서 위치 고르기)'},tiles,mk),cache=new Map();
+  const draw=()=>{const w=box.clientWidth||300,hh=box.clientHeight||220,n=2**z,x0=cx-w/2,y0=cy-hh/2,keep=new Set();
+    for(let ty=Math.floor(y0/T);ty<=Math.floor((y0+hh)/T);ty++){if(ty<0||ty>=n)continue;for(let tx=Math.floor(x0/T);tx<=Math.floor((x0+w)/T);tx++){const wx=((tx%n)+n)%n,k=`${z}/${wx}/${ty}`;keep.add(k+'@'+tx);
+      let im=cache.get(k+'@'+tx);if(!im){im=h('img',{alt:'',draggable:false,referrerPolicy:'origin',decoding:'async',src:`https://tile.openstreetmap.org/${k}.png`});cache.set(k+'@'+tx,im);tiles.append(im);}
+      im.style.transform=`translate(${Math.round(tx*T-x0)}px,${Math.round(ty*T-y0)}px)`;}}
+    for(const [k,im] of cache)if(!keep.has(k)){im.remove();cache.delete(k);}
+    if(P){const [x,y]=px(...P,z);mk.hidden=false;mk.style.transform=`translate(${Math.round(x-x0)}px,${Math.round(y-y0)}px)`;}else mk.hidden=true;};
+  const zoom=(d,ax,ay)=>{const nz=Math.max(5,Math.min(18,z+d));if(nz===z)return;const w=box.clientWidth,hh=box.clientHeight;ax??=w/2;ay??=hh/2;
+    const [la,lo]=ll(cx-w/2+ax,cy-hh/2+ay,z);z=nz;const [x,y]=px(la,lo,z);cx=x-ax+w/2;cy=y-ay+hh/2;for(const im of cache.values())im.remove();cache.clear();draw();};
+  let st=null;box.addEventListener('pointerdown',e=>{if(e.target.closest('button,a'))return;st={x:e.clientX,y:e.clientY,cx,cy,mv:false};box.setPointerCapture(e.pointerId);});
+  box.addEventListener('pointermove',e=>{if(!st)return;const dx=e.clientX-st.x,dy=e.clientY-st.y;if(Math.abs(dx)+Math.abs(dy)>5)st.mv=true;if(st.mv){cx=st.cx-dx;cy=st.cy-dy;draw();}});
+  box.addEventListener('pointerup',e=>{if(!st)return;const s0=st;st=null;if(s0.mv)return;const r=box.getBoundingClientRect(),[la,lo]=ll(cx-r.width/2+e.clientX-r.left,cy-r.height/2+e.clientY-r.top,z);P=[la,lo];draw();onPick(la,lo);});
+  box.addEventListener('pointercancel',()=>{st=null;});
+  box.addEventListener('wheel',e=>{e.preventDefault();const r=box.getBoundingClientRect();zoom(e.deltaY<0?1:-1,e.clientX-r.left,e.clientY-r.top);},{passive:false});
+  box.addEventListener('keydown',e=>{const m={ArrowLeft:[-60,0],ArrowRight:[60,0],ArrowUp:[0,-60],ArrowDown:[0,60]}[e.key];if(m){e.preventDefault();cx+=m[0];cy+=m[1];draw();}else if(e.key==='+'||e.key==='=')zoom(1);else if(e.key==='-')zoom(-1);});
+  box.append(h('div',{class:'mpz'},h('button',{type:'button','aria-label':'확대',onclick:()=>zoom(1)},'＋'),h('button',{type:'button','aria-label':'축소',onclick:()=>zoom(-1)},'－')),
+    h('a',{class:'mpa',href:'https://www.openstreetmap.org/copyright',target:'_blank',rel:'noopener noreferrer',text:'© OpenStreetMap'}));
+  box.setPin=(la,lo,center)=>{if(!(Number.isFinite(la)&&Number.isFinite(lo)))return;P=[la,lo];if(center){if(z<13)z=15;[cx,cy]=px(la,lo,z);for(const im of cache.values())im.remove();cache.clear();}draw();};
+  new ResizeObserver(()=>draw()).observe(box);return box;}
 const WMO={0:['맑음','☀️'],1:['대체로 맑음','🌤️'],2:['구름 조금','⛅'],3:['흐림','☁️'],45:['안개','🌫️'],48:['안개','🌫️'],51:['이슬비','🌦️'],53:['이슬비','🌦️'],55:['이슬비','🌦️'],56:['어는 비','🌧️'],57:['어는 비','🌧️'],61:['약한 비','🌧️'],63:['비','🌧️'],65:['강한 비','🌧️'],66:['어는 비','🌧️'],67:['어는 비','🌧️'],71:['약한 눈','🌨️'],73:['눈','🌨️'],75:['강한 눈','❄️'],77:['싸락눈','🌨️'],80:['소나기','🌦️'],81:['소나기','🌦️'],82:['강한 소나기','⛈️'],85:['소낙눈','🌨️'],86:['소낙눈','🌨️'],95:['뇌우','⛈️'],96:['뇌우·우박','⛈️'],99:['뇌우·우박','⛈️']};
 const wxLoc=()=>{const w=S.cfg.wx;return w&&Number.isFinite(w.lat)&&Number.isFinite(w.lon)?w:null;};
 const wxNum=v=>{const n=Number(v);return v!=null&&Number.isFinite(n)?n:null;};
@@ -1061,13 +1085,16 @@ function weatherCard(){const L=wxLoc(),card=h('div',{class:'hcard wx',id:'wxCard
   if(!L||S_HOME.wxEdit){const co=h('input',{type:'text',id:'wxCo',value:L?`${L.lat}, ${L.lon}`:'',placeholder:'37.5663, 126.9919',inputMode:'decimal','aria-label':'좌표 (위도, 경도)'}),
       lb=h('input',{type:'text',id:'wxLb',value:L?.label||'',maxLength:30,placeholder:'예: 을지로3가','aria-label':'위치 이름 (내 화면에만 표시)'}),msg=h('div',{class:'hint2'});
     const here=h('button',{onclick:()=>{if(!navigator.geolocation){msg.textContent='이 기기는 위치 기능이 없어요. 좌표를 직접 넣어 주세요.';return;}msg.textContent='현재 위치를 찾는 중…';
-      navigator.geolocation.getCurrentPosition(p=>{co.value=`${p.coords.latitude.toFixed(4)}, ${p.coords.longitude.toFixed(4)}`;msg.textContent='현재 위치를 넣었어요. 현장 위치가 맞는지 보고 [저장]을 누르세요.';},()=>{msg.textContent='위치를 받지 못했어요. 좌표를 직접 넣어 주세요.';},{timeout:10000});}},'현재 위치 넣기');
+      navigator.geolocation.getCurrentPosition(p=>{co.value=`${p.coords.latitude.toFixed(4)}, ${p.coords.longitude.toFixed(4)}`;map.setPin(p.coords.latitude,p.coords.longitude,true);msg.textContent='현재 위치를 넣었어요. 현장 위치가 맞는지 보고 [저장]을 누르세요.';},()=>{msg.textContent='위치를 받지 못했어요. 좌표를 직접 넣어 주세요.';},{timeout:10000});}},'현재 위치 넣기');
     const sv=h('button',{class:'primary',onclick:async()=>{const m=co.value.match(/(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)/);const lat=m?+m[1]:NaN,lon=m?+m[2]:NaN;
       if(!(lat>=33&&lat<=39&&lon>=124&&lon<=132)){msg.textContent='한국 안의 좌표를 "위도, 경도" 순서로 넣어 주세요. 예: 37.5663, 126.9919';return;}
       const c={...S.cfg,wx:{lat:Math.round(lat*100)/100,lon:Math.round(lon*100)/100,label:lb.value.trim().slice(0,30)}};
       if(await save(()=>Sec.writeJSON(P.cfg,c),'날씨 위치를 저장했습니다.')){S.cfg=c;S_HOME.wxEdit=false;WX.key='';WX.data=null;WX.err='';}refresh();}},'저장');
-    card.append(h('div',{class:'wxset'},h('label',null,'좌표 (위도, 경도)',co),h('label',null,'위치 이름',lb),h('div',{class:'row2'},here,sv)),msg,
-      h('div',{class:'hint',text:'지도(네이버 · 카카오 · 구글)에서 현장을 오른쪽 클릭해 좌표를 복사해 붙여 넣으세요. 날씨를 받을 때 이 좌표(소수 둘째 자리, 약 1km 단위)만 날씨 서버(Open-Meteo)로 보내고, 현장명 · 위치 이름 · 작업 기록 등 다른 정보는 보내지 않습니다.'}));
+    const mp0=(()=>{const m=co.value.match(/(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)/);return m?[+m[1],+m[2]]:null;})();
+    const map=mapPicker(mp0,(la,lo)=>{co.value=`${la.toFixed(4)}, ${lo.toFixed(4)}`;msg.textContent='지도에서 고른 위치를 넣었어요. 맞으면 [저장]을 누르세요.';});
+    co.addEventListener('change',()=>{const m=co.value.match(/(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)/);if(m)map.setPin(+m[1],+m[2],true);});
+    card.append(map,h('div',{class:'wxset'},h('label',null,'좌표 (위도, 경도)',co),h('label',null,'위치 이름',lb),h('div',{class:'row2'},here,sv)),msg,
+      h('div',{class:'hint',text:'지도를 끌어 옮기고 ＋/－(마우스 휠)로 확대한 뒤 현장을 누르세요. 다른 지도 앱에서 복사한 좌표를 붙여 넣어도 됩니다. 지도 그림은 OpenStreetMap, 날씨는 Open-Meteo에서 받으며 좌표(약 1km 단위) 말고 현장명 · 기록 등은 보내지 않습니다.'}));
     return card;}
   const key=`${L.lat},${L.lon}`;
   if(!WX.data||WX.key!==key){card.append(h('div',{class:'empty',text:WX.err||'날씨를 받는 중…'}));if(!WX.err)setTimeout(()=>wxFetch(),0);return card;}
