@@ -644,10 +644,10 @@ MODULES.push({
       const shown=byDue?['*']:(S.issCo?[S.issCo]:cos);
       for(const co of shown){const its=S.issues.filter(i=>co==='*'?(!S.issCo||issCo(i)===S.issCo):issCo(i)===co).sort(issSort);if(!its.length)continue;const list=h('ul',{class:'recs'});
         for(const it of its){const [l,c]=LV[it.level]||LV.info;
-          const acts=h('div',{style:'display:flex;gap:2px'},h('button',{class:'ghost',onclick:()=>updIssues(xs=>xs.map(x=>x.id===it.id?{...x,resolved:!x.resolved,resolvedAt:x.resolved?'':TODAY}:x))},it.resolved?'되돌리기':'해결'));
+          const acts=h('div',{style:'display:flex;gap:2px'}),ck=h('label',{class:'ick',title:it.resolved?'체크를 풀면 미결로 되돌립니다':'체크하면 해결 처리'},h('input',{type:'checkbox',checked:!!it.resolved,'aria-label':'해결',onchange:e=>updIssues(xs=>xs.map(x=>x.id===it.id?{...x,resolved:e.target.checked,resolvedAt:e.target.checked?TODAY:''}:x),e.target.checked?'해결 처리했습니다.':'미결로 되돌렸습니다.')}),h('small',{text:'해결'}));
           if(it.resolved){const b=h('button',{class:'ghost'},'삭제');armed(b,'삭제','삭제?',()=>updIssues(xs=>xs.filter(x=>x.id!==it.id)));acts.append(b);}
           const di=dueInfo(it),dueIn=h('input',{type:'date',class:'due',value:it.due||'','aria-label':'마감 기한',title:'마감 기한 바꾸기',onchange:e=>updIssues(xs=>xs.map(x=>x.id===it.id?{...x,due:e.target.value||''}:x),'마감 기한을 바꿨습니다.')});
-          list.append(h('li',null,h('span',{class:'chip '+(it.resolved?'c-mute':c),text:it.resolved?'해결':l}),h('div',{class:'m',style:'cursor:default'},h('b',{style:it.resolved?'text-decoration:line-through;font-weight:500':'font-weight:500',text:(co==='*'?`[${issLabel(issCo(it))}] `:'')+it.text}),
+          list.append(h('li',{class:'iss'+(it.resolved?' done':'')},ck,h('span',{class:'chip '+(it.resolved?'c-mute':c),text:it.resolved?'해결':l}),h('div',{class:'m',style:'cursor:default'},h('b',{style:it.resolved?'text-decoration:line-through;font-weight:500':'font-weight:500',text:(co==='*'?`[${issLabel(issCo(it))}] `:'')+it.text}),
             h('div',{class:'imeta num'},h('span',{text:`발생 ${it.date||'-'}`+(it.resolved&&it.resolvedAt?` → ${it.resolvedAt} 해결`:'')}),h('label',null,'마감 ',it.resolved?(it.due||'-'):dueIn),di&&!it.resolved?h('span',{class:'chip '+di.c,text:di.t}):null)),acts));}
         p.append(h('div',{class:'card'},h('h3',null,h('span',null,co==='*'?(S.issCo?`${issLabel(S.issCo)} · 남은 기한 짧은 순`:'전체 · 남은 기한 짧은 순'):issLabel(co)),h('span',{class:'chip c-mute',text:`미결 ${its.filter(i=>!i.resolved).length} · 전체 ${its.length}`+(its.filter(i=>!i.resolved&&dueInfo(i)?.d<0).length?` · 기한 지남 ${its.filter(i=>!i.resolved&&dueInfo(i)?.d<0).length}`:'')})),list));}
       if(!S.issues.length)p.append(h('div',{class:'card'},h('div',{class:'empty',text:'등록된 이슈가 없습니다. [이슈 등록]으로 협력업체별 이슈를 적어 주세요.'})));}},
@@ -667,7 +667,7 @@ MODULES.push({
     const p=h('div',{class:'paper'});p.append(docTitle('기계-6','이슈 · 특이사항 관리대장',`${TODAY} 기준`),siteTable('미결',`${src.filter(i=>!i.resolved).length} 건`));
     const sorted=[...src].sort((S.issView||'due')==='due'?issSort:(a,b)=>cos.indexOf(issCo(a))-cos.indexOf(issCo(b))||issSort(a,b));
     if(sorted.length)p.append(h('table',{class:'form'},h('thead',null,h('tr',null,...[['No',32],['협력업체',80],['발생일',84],['구분',44],['내용',null],['마감 기한',84],['남은 기한',70],['처리',44],['해결일',84]].map(([t,w])=>h('th',{text:t,style:w?`width:${w}px`:null})))),
-      h('tbody',null,...sorted.map((it,i)=>h('tr',null,h('td',{class:'c num',text:i+1}),h('td',{class:'c',text:issLabel(issCo(it))}),h('td',{class:'c num',style:'white-space:nowrap',text:it.date||''}),h('td',{class:'c',text:(LV[it.level]||LV.info)[0]}),h('td',{text:it.text}),h('td',{class:'c num',style:'white-space:nowrap',text:it.due||''}),h('td',{class:'c num'+(!it.resolved&&dueInfo(it)?.d<0?' over':''),style:'white-space:nowrap',text:it.resolved?'':(dueInfo(it)?.t||'')}),h('td',{class:'c',text:it.resolved?'완료':'미결'}),h('td',{class:'c num',style:'white-space:nowrap',text:it.resolvedAt||''}))))));
+      h('tbody',null,...sorted.map((it,i)=>h('tr',null,h('td',{class:'c num',text:i+1}),h('td',{class:'c',text:issLabel(issCo(it))}),h('td',{class:'c num',style:'white-space:nowrap',text:it.date||''}),h('td',{class:'c',text:(LV[it.level]||LV.info)[0]}),h('td',{text:it.text}),h('td',{class:'c num',style:'white-space:nowrap',text:it.due||''}),h('td',{class:'c num'+(!it.resolved&&dueInfo(it)?.d<0?' over':''),style:'white-space:nowrap',text:it.resolved?'':(dueInfo(it)?.t||'')}),h('td',{class:'c',style:'white-space:nowrap',text:it.resolved?'☑ 완료':'☐ 미결'}),h('td',{class:'c num',style:'white-space:nowrap',text:it.resolvedAt||''}))))));
     else p.append(h('div',{class:'p-empty',text:'등록된 이슈가 없습니다.'}));
     box.append(h('div',{class:'paper-wrap'},p));}
 });
@@ -1144,7 +1144,7 @@ MODULES.push({
       iss.append(h('li',{class:di&&di.d<0?'over':''},h('a',{href:'#issues'},h('span',{class:'chip '+c,text:l}),
         h('span',{class:'tx2'},h('b',{text:issLabel(issCo(it))}),h('span',{text:it.title||it.text||'(내용 없음)'}),h('small',{text:`등록 ${md(it.date)||'-'}`+(meet?' · 회의록':'')})),
         di?h('span',{class:'chip '+di.c,text:di.t}):h('span',{class:'dt',text:'기한 없음'})),
-        h('button',{class:'ghost ok',title:'해결 처리','aria-label':'해결 처리',onclick:()=>updIssues(xs=>xs.map(x=>x.id===it.id?{...x,resolved:true,resolvedAt:TODAY}:x),'해결 처리했습니다.')},'✓ 해결')));}
+        h('label',{class:'ick',title:'체크하면 해결 처리'},h('input',{type:'checkbox','aria-label':'해결',onchange:()=>updIssues(xs=>xs.map(x=>x.id===it.id?{...x,resolved:true,resolvedAt:TODAY}:x),'해결 처리했습니다.')}),h('small',{text:'해결'}))));}
     const cntD=f=>st.open.filter(f).length,sumRow=h('div',{class:'hiss-s'},...[['기한 지남',cntD(i=>due(i)<0),'c-bad'],['3일 내 마감',cntD(i=>due(i)>=0&&due(i)<=3),'c-warn'],['긴급',cntD(i=>i.level==='bad'),'c-bad'],['기한 없음',cntD(i=>!i.due),'c-mute']].map(([t,n,c])=>h('span',{class:'chip '+(n?c:'c-mute'),text:`${t} ${n}`})));
     const more=(href)=>h('a',{class:'more',href},'더보기 +');
     const center=h('section',{class:'hcol hmid'},
