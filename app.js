@@ -114,17 +114,17 @@ MODULES.push({
         p.append(h('div',{class:'card'},h('h3',null,h('span',null,`확인 목록 ( ${S.drafts.length} 건 )`),(u=>h('span',{class:'chip '+(u?'c-warn':'c-ok'),text:u?`저장 전 ${u}건`:'모두 저장됨'}))(S.drafts.filter(d=>!d.saved).length)),
           h('div',{class:'hint',text:'읽은 내용은 이미 저장돼 있어요. 줄을 누르면 [직접 작성]에서 그 날짜만 열리고, 고치는 즉시 자동 저장됩니다. 노란·빨간 표시가 확인할 날짜예요. 다 봤으면 [확인 끝 · 목록 비우기].'}),
           dl,h('div',{class:'row2'},drop2)));}
-      const ks=Object.keys(S.reports).filter(k=>k.startsWith(S.month)).sort().reverse();
-      const list=h('ul',{class:'recs'});
-      for(const k of ks){const r=S.reports[k];
+      const [rf,rt]=periodRange(),ks=Object.keys(S.reports).filter(k=>k.slice(0,7)>=rf&&k.slice(0,7)<=rt).sort().reverse();
+      const list=h('ul',{class:'recs'});let lastM='';
+      for(const k of ks){const r=S.reports[k];if(rf!==rt&&k.slice(0,7)!==lastM){lastM=k.slice(0,7);list.append(h('li',{class:'rmh'},h('b',{text:`${lastM.slice(0,4)}년 ${Number(lastM.slice(5))}월`}),h('small',{text:`${ks.filter(x=>x.startsWith(lastM)).length}건`})));}
         list.append(h('li',null,h('input',{type:'checkbox',checked:S.checked.has(k),'aria-label':k+' 선택',onchange:e=>{e.target.checked?S.checked.add(k):S.checked.delete(k);}}),
           h('div',{class:'m',onclick:()=>openReport(k)},h('b',{class:'num',text:`${k} (${DOW[parse(k).getDay()]})`}),h('span',{title:(r.entries||[]).map(e=>e.name).filter(Boolean).join(', '),text:`${reportCount(r)}명 (${shortNames((r.entries||[]).map(e=>e.name).filter(Boolean))}) · 공수 ${fmt(reportGongsu(r))} · ${repFiles(r).length?repFiles(r).map(f=>f.name||'원본 PDF').join(', '):(r.fileName?r.fileName+' (원본 없음)':'직접 입력')}`})),
           h('div',{style:'display:flex'},...repFiles(r).map((f,fi,a)=>h('button',{class:'ghost',title:'원본 PDF 열기: '+(f.name||''),onclick:()=>openOriginal(f.path)},a.length>1?(f.process||'원본'+(fi+1)):'원본')),h('button',{class:'ghost',onclick:()=>openReport(k)},'수정'))));}
       const del=h('button',{class:'danger block'},'체크한 기록 삭제');
       armed(del,'체크한 기록 삭제','한 번 더 누르면 삭제합니다',async()=>{for(const k of [...S.checked]){const fs=repFiles(S.reports[k]||{});if(await save(async()=>{await Sec.remove(P.report(k));for(const f of fs)await Sec.remove(f.path);})){delete S.reports[k];S.checked.delete(k);}}refresh();});
-      p.append(h('div',{class:'card'},h('h3',null,h('span',null,`저장된 기록 ( ${ks.length} 건 )`),h('input',{type:'month',value:S.month,style:'width:auto',oninput:e=>{S.month=e.target.value||TODAY.slice(0,7);refresh();}})),
+      p.append(h('div',{class:'card'},h('h3',null,h('span',null,`저장된 기록 ( ${ks.length} 건 )`)),h('div',{class:'recrng'},periodCtl(true)),
         ks.length?h('div',{class:'row2'},h('button',{onclick:()=>{ks.forEach(k=>S.checked.add(k));refresh();}},'전체 선택'),h('button',{onclick:()=>{S.checked.clear();refresh();}},'선택 해제')):null,
-        ks.length?list:h('div',{class:'empty',text:Object.keys(S.reports).length?'이 달에 저장된 작업일보가 없습니다.':'아직 저장된 기록이 없어요. 작업일보를 올리거나 [새로 작성] 후 "새 기록 저장"을 눌러 주세요.'}),
+        ks.length?list:h('div',{class:'empty',text:Object.keys(S.reports).length?'이 기간에 저장된 작업일보가 없습니다.':'아직 저장된 기록이 없어요. 작업일보를 올리거나 [새로 작성] 후 "새 기록 저장"을 눌러 주세요.'}),
         ks.length?del:null,h('div',{class:'hint',text:'기록을 누르면 "직접 작성" 탭에서 내용을 고칠 수 있어요.'})));
       p.append(...[coCleanCard(),planDocCard(),mplanCard()].filter(Boolean));
     }},
@@ -725,8 +725,8 @@ const MG=['CM','MM','EM'],WK=['MW','EW'];
 const bkN=(a,b)=>{let n=0;for(let m=a;m<=b&&n<999;m=ymAdd(m,1))n++;return n;};
 /* 미리보기 머리의 기간: [시작 월] ~ [끝 월]. 끝 월 = 기준월(기계-1~4), 기계-5는 시작~끝 전체 */
 function periodRange(){const t=S.month;let f=S.pmFrom||t;if(f>t)f=t;return[f,t];}
-function periodCtl(){const [f,t]=periodRange();
-  return h('span',{class:'pdctl'},h('input',{type:'month',value:f,'aria-label':'시작 월',title:'시작 월 (기계-5 기간별 투입현황에 쓰임)',onchange:e=>{const v=e.target.value||t;S.pmFrom=v;if(v>S.month)S.month=v;if(v<S.month&&S.sheet!=='s5')S.sheet='s5';refresh();}}),'~',
+function periodCtl(rec){const [f,t]=periodRange();
+  return h('span',{class:'pdctl'},h('input',{type:'month',value:f,'aria-label':'시작 월',title:'시작 월 (기계-5 기간별 투입현황에 쓰임)',onchange:e=>{const v=e.target.value||t;S.pmFrom=v;if(v>S.month)S.month=v;if(!rec&&v<S.month&&S.sheet!=='s5')S.sheet='s5';refresh();}}),'~',
     h('input',{type:'month',value:t,'aria-label':'끝 월 (기준월)',title:'끝 월 = 기준월',onchange:e=>{S.month=e.target.value||TODAY.slice(0,7);if((S.pmFrom||'')>S.month)S.pmFrom=S.month;refresh();}}));}
 function periodSheet(box){const [fm,tm]=periodRange(),f=fm+'-01',t=monthDays(tm).slice(-1)[0],mp=MP(),{order}=coData(),N=v=>h('td',{class:'num',text:v?fmt(v):'-'});
   const p=h('div',{class:'paper'});const ymTxt=m=>`${m.slice(0,4)}년 ${Number(m.slice(5))}월`;p.append(docTitle('기계-5','기간별 투입현황',fm===tm?ymTxt(fm):fm.slice(0,4)===tm.slice(0,4)?`${ymTxt(fm)} ~ ${Number(tm.slice(5))}월`:`${ymTxt(fm)} ~ ${ymTxt(tm)}`));
