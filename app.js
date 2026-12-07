@@ -436,17 +436,31 @@ function layoutTBM(G,force){const {W,H}=G,s=W/827,T=TPL_TBM;
   const full=linesH(G,.15*W,.85*W,.6);
   let top=full.find(y=>y>.11*H&&y<.18*H);if(top==null){if(!force)return null;top=164*s;}
   const bot=[...full].reverse().find(y=>y>.86*H&&y<.95*H);
-  let sc=bot?(bot-top)/T.FH:s*1.0045;if(sc<s*.9||sc>s*1.1){if(!force)return null;sc=s*1.0045;}
+  // 크기: 가로는 표 좌우 바깥선 간격, 세로는 아래선(기울거나 끊겨 다른 줄을 잡으면 가로 비율로 대신)
+  const yb=Math.min(H-1,top+(T.FH*s|0)),Lc=colsV(G,top,yb,.05*W,.22*W,.4),Rc=colsV(G,top,yb,.78*W,.97*W,.4);
+  const okS=v=>v>=s*.88&&v<=s*1.12,scw=Lc.length&&Rc.length?(Rc[Rc.length-1]-Lc[0])/T.FW:0,scb=bot?(bot-top)/T.FH:0;
+  let sc=okS(scb)&&(!okS(scw)||Math.abs(scb-scw)<scw*.04)?scb:scw;if(!okS(sc)){if(!force)return null;sc=s*1.0045;}
+  const scx=okS(scw)?scw:sc;
   // 양식 확인: 머리 칸(업체·공종·날짜·인원) 가로선이 제자리에 있는지
   let hits=0;for(const r of [23,45,68,90])if(snapTo(top+r*sc,full,5*sc).hit)hits++;
   if(!force&&!(hits>=3||(bot&&hits>=2)))return null;
-  const L=colsV(G,top,Math.min(H-1,top+(T.FH*sc|0)),.08*W,.16*W,.4);const left=L.length?L[0]:104*s;
-  const lt=linesH(G,left+5*sc,left+300*sc,.7);const all=[...new Set([...full,...lt])].sort((a,b)=>a-b);
-  const Y=r=>snapTo(top+r*sc,all,6*sc).v,X=r=>left+r*sc;
-  const rect=(x0,x1,y0,y1)=>[X(x0)+4,Y(y0)+3,X(x1)-4,Y(y1)-3];
+  const left=Lc.length?Lc[0]:104*s;
+  const lt=linesH(G,left+5*scx,left+300*scx,.7);const all=[...new Set([...full,...lt])].sort((a,b)=>a-b);
+  const X=r=>left+r*scx,box=(x0,x1,ya,yb)=>[X(x0)+4,ya+3,X(x1)-4,yb-3],Y=r=>snapTo(top+r*sc,all,6*sc).v;
   const out={sc,top,left,fields:{},rows:[]};
-  for(const [k,[x0,x1,y0,y1]] of Object.entries(T.fields))out.fields[k]=rect(x0,x1,y0,y1);
-  for(const hf of T.halves)for(let r=0;r<T.rows;r++){const y0=T.rowsTop+r*T.rowH;out.rows.push({trade:rect(...hf.trade,y0,y0+T.rowH),name:rect(...hf.name,y0,y0+T.rowH),work:rect(...hf.work,y0,y0+T.rowH),r});}
+  for(const [k,[x0,x1,y0,y1]] of Object.entries(T.fields))out.fields[k]=box(x0,x1,Y(y0),Y(y1));
+  // 출력인원 줄: 비율로 계산하지 않고 이름 칸의 실제 가로선을 한 줄씩 따라감(스캔이 조금 늘거나 줄어도 맞음)
+  // 줄 수는 양식마다 다름(16~19줄): 기본 16줄 뒤로는 가로선이 실제로 있을 때만 더 읽음
+  T.halves.forEach((hf,h)=>{const hl=linesH(G,X(hf.name[0])+3,X(hf.name[1])-3,.8),p0=T.rowH*sc;
+    // 1번 줄 시작 = 회색 제목 줄(No·직종·성명) 바로 아래 선
+    const xa=X(hf.name[0])+6|0,xb=X(hf.name[1])-6|0,grey=(a,b)=>{let n=0,k=0;for(let y=(a+4)|0;y<b-4;y+=2)for(let x=xa;x<xb;x+=2){n++;if(G.g[y*W+x]<240)k++;}return n?k/n:0;};
+    const est=top+T.rowsTop*sc,cand=hl.filter(y=>Math.abs(y-est)<1.6*p0);
+    let cur=snapTo(est,hl,.6*p0).v;
+    for(const y of cand){const k=hl.indexOf(y);if(k>0&&k<hl.length-1&&y-hl[k-1]>.6*p0&&grey(hl[k-1],y)>.6&&grey(y,hl[k+1])<.5){cur=y;break;}}
+    // 줄 간격: 1번 줄 시작에서 n×간격 자리에 가로선이 가장 많이 걸리는 값(글자 획이 선처럼 잡혀도 흔들리지 않음)
+    let p=p0,bh=-1;for(let q=.85*p0;q<=1.15*p0;q+=.005*p0){let n=0;for(let k=1;k<=T.rows;k++)if(snapTo(cur+k*q,hl,.06*p0).hit)n++;if(n>bh||(n===bh&&Math.abs(q-p0)<Math.abs(p-p0))){bh=n;p=q;}}if(bh<3)p=p0;
+    let prev=cur;for(let r=0;r<T.rows+4;r++){const sn=snapTo(cur+(r+1)*p,hl,.15*p);if(r>=T.rows&&!sn.hit)break;const nx=sn.v;if(nx>=H-2)break;
+      out.rows.push({trade:box(...hf.trade,prev,nx),name:box(...hf.name,prev,nx),work:box(...hf.work,prev,nx),r,h});prev=nx;}});
   return out;}
 /* 표 부분 미리보기 그림 (확인용) */
 function previewTBM(cv,lay,lastRow){const sc=lay.sc,x=lay.left,y0=lay.top,y1=lay.top+(TPL_TBM.rowsTop+TPL_TBM.rowH*(Math.max(lastRow,1)+1)+2)*sc,w=TPL_TBM.FW*sc;
@@ -463,8 +477,15 @@ function lev(a,b){const d=Array.from({length:a.length+1},(_,i)=>[i]);for(let j=1
 const jamo=s=>{const o=[];for(const ch of s){const c=ch.charCodeAt(0)-0xAC00;if(c>=0&&c<11172){o.push('L'+Math.floor(c/588),'V'+Math.floor(c%588/28));if(c%28)o.push('T'+c%28);}else o.push(ch);}return o;};
 const jd=(a,b)=>lev(jamo(a),jamo(b));
 const near=(a,b)=>jd(a,b)<=Math.max(1,Math.round(jamo(b).length*.2));
-const TRADE_VOCAB=['현장대리인','공무','현장소장','전기소장','기계소장','소방소장','설비소장','통신소장','안전관리자','관리자','반장','작업반장','팀장','기공','조공','배관공','용접공','덕트공','보온공','설비공','위생공','전공','전기공','통신공','신호수','보통인부','특별인부','기능공','소방전기','소방기계','소방설비','화기감시자','유도원','기사','인부','양중','배관','덕트','보온','용접'];
+const TRADE_VOCAB=['현장대리인','공무','현장소장','전기소장','기계소장','소방소장','설비소장','통신소장','안전관리자','관리자','반장','작업반장','팀장','기공','조공','배관공','용접공','덕트공','보온공','설비공','위생공','전공','전기공','통신공','신호수','보통인부','특별인부','기능공','소방전기','소방기계','소방설비','화기감시자','유도원','기사','인부','양중','배관','덕트','보온','용접','공사부장','공사과장','공사차장','공사팀장','부장','과장','차장','대리','주임'];
+const SUM_HEAD=['공정','전일','금일','누계','합계','소계'];
+// 공종 칸: 이미 쓰는 공종·업체 공종과 비슷하면 그 이름으로 (래기계설비 → 기계설비)
+function fixProc(p,fb){if(!p)return fb||'';const c=[...new Set([curSub()?.pre,...Object.values(S.reports||{}).flatMap(r=>(r.entries||[]).map(e=>e.process)),'기계설비','소방설비','전기설비','통신설비','소방기계','소방전기'].filter(x=>x&&x.length>=2))];
+  if(c.includes(p))return p;const inc=c.filter(x=>p.includes(x)).sort((a,b)=>b.length-a.length)[0];if(inc)return inc;
+  let best=p,bd=99;for(const x of c){const d=jd(p,x);if(d<bd){bd=d;best=x;}}return bd<=Math.max(2,jamo(best).length*.35)?best:(fb||p);}
 function fixTrade(t){t=hangul(t);if(!t)return t;
+  const c=t.replace(/ /g,'');if(TRADE_VOCAB.includes(c))return c;   // '공 무'처럼 띄어 쓴 직종
+  if(c.length<=3){const ds=TRADE_VOCAB.map(v=>[jd(c,v),v]).sort((a,b)=>a[0]-b[0]);if(ds[0][0]<=2&&ds[1][0]>ds[0][0])return ds[0][1];}
   return t.split(/([/ ])/).map(seg=>{if(seg==='/'||seg===' '||!seg||TRADE_VOCAB.includes(seg))return seg;
     let best=null,bd=99;for(const v of TRADE_VOCAB){const dd=jd(seg,v);if(dd<bd){bd=dd;best=v;}}
     return best&&bd<=Math.max(1,Math.round(jamo(best).length*.3))?best:seg;}).join('');}
@@ -478,7 +499,7 @@ function knownNames(){const f={};for(const r of Object.values(S.reports))for(con
 
 function cutTBM(i,cv,G,lay){const minInk=120*(G.W/1654)**2,P={i,tpl:'tbm',cells:{},rows:[]};
   for(const [k,r] of Object.entries(lay.fields))P.cells[k]=cellImage(G,r,40);
-  let last=0;for(const r of lay.rows){const n=cellImage(G,r.name,minInk);if(n){P.rows.push({n,t:cellImage(G,r.trade,minInk),w:cellImage(G,r.work,minInk)});last=Math.max(last,r.r);}}
+  let last=0;for(const r of lay.rows){const n=cellImage(G,r.name,minInk);if(n){P.rows.push({n,h:r.h,t:cellImage(G,r.trade,minInk),w:cellImage(G,r.work,minInk)});last=Math.max(last,r.r);}}
   P.preview=previewTBM(cv,lay,last);return P;}
 /* 스캔 PDF 판독 → 날짜별 초안 목록 */
 async function readScanned(file,doc,progress){
@@ -508,7 +529,11 @@ async function readScanned(file,doc,progress){
   }finally{await worker.terminate().catch(()=>{});}
   // 이름·직종 보정용 빈도
   const nf=knownNames();
-  for(const P of pages)if(P.tpl)for(const r of P.rows){const n=hangul(r.name.text).replace(/[ /]/g,'');if(n)nf[n]=(nf[n]||0)+1;}
+  const pf={},known=new Set(Object.values(S.repAll||{}).flatMap(o=>Object.values(o||{}).flatMap(r=>(r.entries||[]).map(e=>(e.name||'').replace(/\s/g,'')))));const tf={},top1=o=>o&&Object.entries(o).sort((a,b)=>b[1]-a[1])[0];
+  for(const P of pages)if(P.tpl){const q=fixProc(hangul(P.process.text).replace(/\s/g,''),'?');if(q!=='?')pf[q]=(pf[q]||0)+1;}
+  const fileProc=(top1(pf)||[''])[0];
+  for(const P of pages)if(P.tpl)for(const r of P.rows){const n=hangul(r.name.text).replace(/[ /]/g,'');if(!n)continue;nf[n]=(nf[n]||0)+1;
+    const t=fixTrade(r.trade.text);if(TRADE_VOCAB.includes(t))(tf[n]??={})[t]=(tf[n][t]||0)+1;}
   // 업체명: 같은 묶음에서 가장 많이 읽힌 표기로 맞춤 (저장된 업체명 우선)
   const cf={};Object.values(S.reports).forEach(r=>(r.entries||[]).forEach(e=>{if(e.company)cf[e.company]=(cf[e.company]||0)+3;}));
   for(const x of subs()){const n=normCoName(x.name);if(n)cf[n]=(cf[n]||0)+50;}
@@ -521,13 +546,19 @@ async function readScanned(file,doc,progress){
     if(P.tpl){const dt=P.date.text;let m=dt.match(/(\d{2})\s*[-.]\s*(\d{1,2})\s*[-.]\s*(\d{1,2})/);
       if(m&&+m[2]>=1&&+m[2]<=12&&+m[3]>=1&&+m[3]<=31)date=`20${m[1]}-${pad(m[2])}-${pad(m[3])}`;else{const dg=dt.replace(/\D/g,'');if(dg.length===6)date=`20${dg.slice(0,2)}-${dg.slice(2,4)}-${dg.slice(4,6)}`;}
       if(!isDate(date)||isNaN(parse(date)))date='';
-      const proc=hangul(P.process.text).replace(/\s/g,'')||'';const fixes=[];let blank=0;
-      for(const r of P.rows){let n=hangul(r.name.text).replace(/[ /]/g,'');const conf=r.name.conf;
+      const proc=fixProc(hangul(P.process.text).replace(/\s/g,''),fileProc);const fixes=[];let blank=0;const stop=new Set();
+      for(const r of P.rows){if(stop.has(r.h))continue;let n=hangul(r.name.text).replace(/[ /]/g,'');const conf=r.name.conf;
+        // 출력인원 표 아래 '공정·전일·금일·누계' 집계표가 나오면 그 쪽 줄은 여기서 끝
+        if([n,hangul(r.trade.text).replace(/\s/g,'')].some(x=>SUM_HEAD.some(w=>x===w||(x.length===2&&jd(x,w)<=1)))){stop.add(r.h);continue;}
         let fx=n;for(let k=0;k<3;k++){const nx=fixName(fx,nf);if(nx===fx)break;fx=nx;}if(fx!==n){fixes.push(`${n}→${fx}`);n=fx;}
         if(!/[가-힣]/.test(n)){blank++;continue;}   // 얼룩만 있고 글자가 안 읽힌 칸은 뺌
         if(isLabel(n))continue;   // 양식 칸 이름(담당자·출력인원 등)은 사람이 아님
-        const ok=/^[가-힣]{2,4}$/.test(n);if(!ok||conf<70)flags++;
-        entries.push({name:n,process:proc,trade:fixTrade(r.trade.text),work:cleanWork(r.work?.text),gongsu:1,count:1,_chk:!ok||conf<70});}
+        // 같은 파일에서 3번 이상 나왔거나 이미 기록에 있는 이름은 글자가 흐려도 믿음 · 처음 보는 이름이 한 번만 나오면 확인
+        const ok=/^[가-힣]{2,4}$/.test(n),seen=(nf[n]||0)>=3||known.has(n),chk=!ok||(conf<70&&!seen)||((nf[n]||0)<2&&!known.has(n));if(chk)flags++;
+        // 직종이 깨져 읽히면 그 사람이 평소 쓰던 직종으로
+        let tr=fixTrade(r.trade.text);const ut=top1(tf[n]);
+        if(ut&&ut[1]>=3&&!TRADE_VOCAB.includes(tr)){fixes.push(`${tr||'빈칸'}→${ut[0]}`);tr=ut[0];}
+        entries.push({name:n,process:proc,trade:tr,work:cleanWork(r.work?.text),gongsu:1,count:1,_chk:chk});}
       const cnt=parseInt((P.count.text.match(/\d+/)||[''])[0],10);
       notes.push(`${P.i}쪽 스캔 판독`);
       if(!date)notes.push('⚠ 날짜를 읽지 못했어요 — 아래 그림을 보고 입력해 주세요');
@@ -543,7 +574,7 @@ async function readScanned(file,doc,progress){
     d.pages.push(P.i-1);d.entries.push(...entries);d.notes=(d.notes?d.notes+' / ':'')+notes.join(' · ');if(P.preview)d.preview.push(P.preview);}
   // 작업내용 판독 오타: 비슷한 글자 중 가장 많이 나온 것으로 맞춤
   const wf={};for(const d of Object.values(drafts))for(const e of d.entries)if(e.work)wf[e.work]=(wf[e.work]||0)+1;
-  const wfix=w=>{let best=w,bn=wf[w]||0;for(const [k,n] of Object.entries(wf))if(n>bn&&n>=2&&jd(w,k)<=Math.max(1,Math.floor(jamo(k).length*.2))){best=k;bn=n;}return best;};
+  const wfix=w=>{let best=w,bn=wf[w]||0;for(const [k,n] of Object.entries(wf))if(n>bn&&n>=2&&jd(w,k)<=Math.max(1,Math.round(jamo(k).length*.35))){best=k;bn=n;}return best;};
   for(const d of Object.values(drafts))for(const e of d.entries)if(e.work)e.work=wfix(e.work);
   return Object.values(drafts).map(d=>{d.entries=cleanEnts(d.entries);if(!d.entries.length)d.entries=[{name:'',process:'',trade:'',gongsu:1,count:1}];return d;});
 }
