@@ -32,18 +32,27 @@ function download(name,data,type){const url=URL.createObjectURL(new Blob([data],
 const Sec=window.MSec;
 
 /* ======================= 데이터 ======================= */
-const S={cfg:{},tasks:[],daily:{},issues:[],reports:{},month:TODAY.slice(0,7),drafts:[],q:'',pf:'',sortBy:'proc',checked:new Set(),editingTask:null,tab:{},dailyDate:TODAY};
-const P={cfg:'설정',tasks:'공정/작업목록',issues:'이슈/이슈목록',report:k=>`작업일보/${k.slice(0,4)}/${k}`,daily:ym=>`일일기록/${ym}`,draft:'임시/작성중',draftPdf:i=>`임시/원본_${i}`};
+const S={cfg:{},tasks:[],daily:{},issues:[],reports:{},repAll:{},draftsBy:{},month:TODAY.slice(0,7),drafts:[],q:'',pf:'',sortBy:'proc',checked:new Set(),editingTask:null,tab:{},dailyDate:TODAY};
+/* 협력업체별로 작업일보 · 계획을 따로 보관. 첫 업체(c0)는 예전 경로 그대로, 추가 업체는 업체작업일보/<id>/ 아래 */
+const SUB0='c0',repDir=id=>id===SUB0?'작업일보':`업체작업일보/${id}`,repPath=(id,k)=>`${repDir(id)}/${k.slice(0,4)}/${k}`;
+const draftPath=id=>id===SUB0?'임시/작성중':`임시/작성중_${id}`,draftPdfPath=(id,i)=>id===SUB0?`임시/원본_${i}`:`임시/원본_${id}_${i}`;
+const P={cfg:'설정',tasks:'공정/작업목록',issues:'이슈/이슈목록',report:k=>repPath(curSubId(),k),daily:ym=>`일일기록/${ym}`,get draft(){return draftPath(curSubId());},draftPdf:i=>draftPdfPath(curSubId(),i)};
+function subs(){const c=S.cfg;if(Array.isArray(c.subs)&&c.subs.length)return c.subs;const cf={};for(const r of Object.values(S.repAll?.[SUB0]||{}))for(const e of r.entries||[]){const n=(e.company||'').trim();if(n)cf[n]=(cf[n]||0)+1;}
+  return[{id:SUB0,name:c.mplan?.company||topN(cf,1)[0]||'협력업체 1',pre:c.mplan?.pre||'소방'}];}
+const curSubId=()=>{const id=S.cfg.subCur||SUB0;return subs().some(x=>x.id===id)?id:subs()[0].id;};
+const curSub=()=>subs().find(x=>x.id===curSubId());
+const subLabel=x=>`${x.name}${x.pre?` (${x.pre})`:''}`;
 async function loadAll(){
   S.cfg=(await Sec.readJSON(P.cfg))||{};
   S.tasks=(await Sec.readJSON(P.tasks))?.items||[];
   S.issues=(await Sec.readJSON(P.issues))?.items||[];
-  S.reports={};for(const p of await Sec.list('작업일보')){const r=await Sec.readJSON(p);if(r&&isDate(r.date)){const n0=(r.entries||[]).length;r.entries=cleanEnts(r.entries);if(r.entries.length!==n0)Sec.writeJSON(p,r).catch(()=>{});S.reports[r.date]=r;}}
+  S.repAll={};for(const sb of subs()){const o=S.repAll[sb.id]={};for(const p of await Sec.list(repDir(sb.id))){const r=await Sec.readJSON(p);if(r&&isDate(r.date)){const n0=(r.entries||[]).length;r.entries=cleanEnts(r.entries);if(r.entries.length!==n0)Sec.writeJSON(p,r).catch(()=>{});o[r.date]=r;}}}
+  S.reports=S.repAll[curSubId()]||(S.repAll[curSubId()]={});
   S.daily={};for(const p of await Sec.list('일일기록')){const m=await Sec.readJSON(p);if(m&&m.days)Object.assign(S.daily,m.days);}
   for(const f of EXT.onLoad)await f();
   // 암호화 전 버전에서 평문으로 저장된 원본 PDF가 있으면 암호화해서 옮김
-  for(const r of Object.values(S.reports)){if(r.file&&/\.pdf$/i.test(r.file)){const lg=await Sec.takeLegacyFile(r.file).catch(()=>null);
-    if(lg){const np=`원본PDF/${r.date.slice(0,4)}/${r.date}_${uid()}`;await Sec.writeBlob(np,lg.blob);r.fileName=r.fileName||r.file.split('/').pop().replace(/^\d{4}-\d{2}-\d{2}_/,'');r.file=np;await Sec.writeJSON(P.report(r.date),r);await lg.done();}else{r.fileName=r.fileName||r.file.split('/').pop();r.file='';}}}
+  for(const r of Object.values(S.repAll[SUB0]||{})){if(r.file&&/\.pdf$/i.test(r.file)){const lg=await Sec.takeLegacyFile(r.file).catch(()=>null);
+    if(lg){const np=`원본PDF/${r.date.slice(0,4)}/${r.date}_${uid()}`;await Sec.writeBlob(np,lg.blob);r.fileName=r.fileName||r.file.split('/').pop().replace(/^\d{4}-\d{2}-\d{2}_/,'');r.file=np;await Sec.writeJSON(repPath(SUB0,r.date),r);await lg.done();}else{r.fileName=r.fileName||r.file.split('/').pop();r.file='';}}}
 }
 async function save(fn,okMsg){try{await fn();if(okMsg)setStatus(okMsg,3500);return true;}catch(e){console.error(e);
   setStatus(e.name==='NotAllowedError'?'폴더 쓰기 권한이 없습니다. 잠근 뒤 폴더를 다시 연결하세요.':'저장하지 못했습니다: '+(e.message||e.name));return false;}}
@@ -86,7 +95,7 @@ MODULES.push({
     h('button',{onclick:exportCsv},icon('i-sheet'),'엑셀(CSV)'),
     (n=>h('button',{class:'primary',disabled:!n,title:'고친 내용은 자동으로 저장됩니다. 이 버튼은 아직 한 번도 저장되지 않은 것을 한꺼번에 저장합니다.',onclick:saveAllDrafts},icon('i-save'),n?`미저장 ${n}건 저장`:'모두 자동 저장됨'))(S.drafts.filter(d=>!d.saved).length)];},
   tabs:[
-    {id:'load',label:'기록 · 불러오기',render(p){
+    {id:'load',label:'기록 · 불러오기',render(p){p.append(subBar());
       const drop=h('div',{class:'drop',tabIndex:0,role:'button','aria-label':'작업일보 PDF 선택',onclick:()=>$('file').click(),onkeydown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('file').click();}}},
         h('b',{text:'작업일보 PDF를 끌어다 놓거나, 눌러서 선택하세요'}),h('span',{text:'여러 장·여러 날짜가 든 PDF도 됩니다'}));
       ['dragenter','dragover'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add('over');}));
@@ -119,7 +128,7 @@ MODULES.push({
         ks.length?del:null,h('div',{class:'hint',text:'기록을 누르면 "직접 작성" 탭에서 내용을 고칠 수 있어요.'})));
       p.append(planDocCard(),mplanCard(),planCard());
     }},
-    {id:'direct',label:'직접 작성',render(p){
+    {id:'direct',label:'직접 작성',render(p){p.append(subBar());
       if(!S.drafts.length){p.append(h('div',{class:'card'},h('h3',null,'작성 중인 작업일보 없음'),
         h('div',{class:'empty',text:'PDF를 불러오면 여기에 자동으로 채워집니다. 손으로 쓰려면 아래 버튼을 누르세요.'}),
         h('button',{class:'primary block',onclick:()=>{newDraft();refresh();}},'오늘 작업일보 새로 작성')));return;}
@@ -132,7 +141,7 @@ MODULES.push({
         h('button',{class:'ghost',onclick:()=>openTab('load')},'목록')));
       p.append(draftCard(d,di));
     }},
-    {id:'person',label:'인원 검색',render(p){
+    {id:'person',label:'인원 검색',render(p){p.append(subBar());
       const cnt={};for(const r of Object.values(S.reports))for(const e of dayEnts(r)){const n=(e.name||'').trim();if(n)cnt[n]=(cnt[n]||0)+1;}
       const names=Object.entries(cnt).map(([name,days])=>({name,days})).sort((a,b)=>a.name.localeCompare(b.name,'ko'));
       const inp=h('input',{type:'search',id:'psQ',placeholder:'성명 입력 (예: 고진우)',value:S.pq||'',autocomplete:'off','aria-label':'성명'}),list=h('div',{class:'pslist'}),info=h('div',{class:'hint2'});
@@ -149,7 +158,7 @@ MODULES.push({
   preview(box){
     const ym=S.month,dates=monthDays(ym),inMonth=dates.filter(k=>S.reports[k]);
     const {proc,people,tot,totG}=aggregate(inMonth);
-    box.append(h('div',{class:'pv-head'},h('div',{class:'l'},h('b',null,'미리보기'),` · ${Number(ym.slice(0,4))}년 ${Number(ym.slice(5))}월`),
+    box.append(h('div',{class:'pv-head'},h('div',{class:'l'},h('b',null,'미리보기'),` · ${curSub().name} · ${Number(ym.slice(0,4))}년 ${Number(ym.slice(5))}월`),
       h('div',{class:'tools'},h('select',{'aria-label':'양식 고르기',onchange:e=>{S.sheet=e.target.value;renderPreviewOnly();}},...[['','양식 전체'],['s1','기계-1 투입인원 현황'],['s2','기계-2 업체별 일별'],['s3','기계-3 인원 검색'],['s4','기계-4 인원별'],['s5','기계-5 기간별 투입현황']].map(([v,t])=>h('option',{value:v,text:t,selected:v===(S.sheet||'')}))),
         S.sheet==='s5'?periodCtl():h('input',{type:'month',value:ym,oninput:e=>{S.month=e.target.value||TODAY.slice(0,7);refresh();}}))));
     const show=S.sheet||'';summarySheets(box,ym,show);
@@ -697,8 +706,8 @@ function personStats(upto,ym){const P={};
    구분 = 공정(기계 · 전기 · 공통관리) × (관리 · 작업). 단위 M/D(인·일). 계획 = 월 인원 × 월 근무일 */
 const MKEYS=['CM','MM','EM','MW','EW'];
 const normCoName=s=>String(s||'').replace(/㈜|\(주\)|주식회사|\s/g,'');
-const MP=()=>{const m=S.cfg.mplan||{};return{company:m.company||'',pre:m.pre||'소방',rows:m.rows||{}};};
-const mLabel=p=>p==='C'?'공통관리':MP().pre+(p==='M'?'기계':'전기');
+const MP=()=>{const m=S.cfg.mplan||{},sb=curSub();return{company:m.company||sb?.name||'',pre:m.pre||sb?.pre||'소방',rows:m.rows||{}};};
+const mLabel=p=>{if(p==='C')return'공통관리';const pre=MP().pre;return(pre==='소방'?pre:'')+(p==='M'?'기계':'전기');};
 function catOf(e){const g=grpOf(e),t=(e.trade||'')+' '+(e.process||'');
   if(g==='mgr')return(/전기/.test(t)?'E':/기계/.test(t)?'M':'C')+'M';
   return g==='elec'?'EW':'MW';}
@@ -729,7 +738,7 @@ function lineSvg(cats,series,W,H,fs=1){const L=44*fs,R=10,T=14,B=26*fs,ph=H-T-B,
 const lgdP=items=>h('div',{class:'plgd'},...items.map(([t,c,dash])=>h('span',null,h('i',{style:`background:${dash?'transparent':c};border-top:${dash?`2px dashed ${c}`:'0'}`}),t)));
 /* 업체별 일자 집계: 관리 · 기계 작업 · 전기 작업 · 작업내용 */
 function coData(){const mp=MP(),pk=normCoName(mp.company),C={};
-  for(const [k,r] of Object.entries(S.reports))for(const e of dayEnts(r)){const raw=(e.company||'').trim()||companyForProc(e.process)||mp.company||'미지정',key=normCoName(raw)||'미지정';
+  for(const [k,r] of Object.entries(S.reports))for(const e of dayEnts(r)){const raw=(e.company||'').trim()||(curSubId()===SUB0?companyForProc(e.process):'')||mp.company||'미지정',key=normCoName(raw)||'미지정';
     const c=C[key]=C[key]||{key,name:key===pk&&mp.company?mp.company:raw,days:{}},d=c.days[k]=c.days[k]||{m:0,mw:0,ew:0,wc:{}},n=Number(e.count)||1,ct=catOf(e);
     if(ct.endsWith('M'))d.m+=n;else{if(ct==='EW')d.ew+=n;else d.mw+=n;const w=workOf(e);if(w)d.wc[w]=(d.wc[w]||0)+1;}}
   if(pk&&!C[pk]&&Object.keys(mp.rows).length)C[pk]={key:pk,name:mp.company,days:{}};
@@ -850,16 +859,49 @@ function vennSvg(R,fs=1){const nM=R.m+R.mk+R.me+R.mke,nK=R.k+R.mk+R.ke+R.mke,nE=
   num(190,170,R.m);num(450,170,R.k);num(320,410,R.e);num(320,165,R.mk);num(245,300,R.me);num(395,300,R.ke);num(320,250,R.mke);return g;}
 const vennCount=dates=>{const {D}=mdData(),R={m:0,k:0,e:0,mk:0,me:0,ke:0,mke:0};for(const k of dates){const f=D[k];if(!f)continue;const key=(f.m>0?'m':'')+(f.mw>0?'k':'')+(f.ew>0?'e':'');if(key)R[key]++;}return R;};
 /* 홈: 투입인원 요약 (기계-1~3 내용을 한 카드에) */
-function homeSummaryCard(){const mp=MP(),ym=TODAY.slice(0,7),{order}=coData(),months=planMonths();
-  const dates=[...new Set(order.flatMap(c=>Object.keys(c.days)))].filter(k=>k<=TODAY).sort();if(!dates.length&&!Object.keys(mp.rows).length)return null;
-  const base=dates[dates.length-1]||'',sumA=(f,t)=>order.reduce((a,c)=>a+actSum(c,f,t),0),plan=(f,t)=>months.reduce((a,m)=>m>=f&&m<=t?a+sumK(planMD(m),MKEYS):a,0);
-  const tdA=base?sumA(base,base):0,mA=sumA(ym+'-01',TODAY),mP=plan(ym,ym),cA=sumA('',TODAY),cP=plan('',ym),tot=plan('','9999');
+/* 협력업체 고르기 · 추가 · 이름 바꾸기 */
+async function switchSub(id){if(id===curSubId())return;await flushAllSaves().catch(()=>{});
+  const c={...S.cfg},list=subs().map(x=>({...x})),cur=list.find(x=>x.id===curSubId()),nx=list.find(x=>x.id===id);if(!nx)return;
+  if(c.mplan)cur.mplan=c.mplan;else delete cur.mplan;if(c.planDoc)cur.planDoc=c.planDoc;else delete cur.planDoc;
+  if(nx.mplan)c.mplan=nx.mplan;else delete c.mplan;if(nx.planDoc)c.planDoc=nx.planDoc;else delete c.planDoc;delete nx.mplan;delete nx.planDoc;
+  c.subs=list;c.subCur=id;S.draftsBy[curSubId()]=S.drafts;
+  if(!(await save(()=>Sec.writeJSON(P.cfg,c),`${subLabel(nx)} 로 바꿨습니다.`)))return;
+  S.cfg=c;S.reports=S.repAll[id]||(S.repAll[id]={});S.drafts=S.draftsBy[id]||[];S.curD=null;S.checked=new Set();S.pq='';PD.doc=null;PD.pdf=null;S.subAdd=S.subRen=false;refresh();}
+async function addSub(name,pre){const list=subs().map(x=>({...x}));if(list.some(x=>normCoName(x.name)===normCoName(name))){setStatus('같은 이름의 협력업체가 이미 있습니다.',4000);return;}
+  const id='s'+uid().replace(/[^a-z0-9]/gi,'').slice(0,14),c={...S.cfg,subs:[...list,{id,name,pre}],subCur:curSubId()};
+  if(!(await save(()=>Sec.writeJSON(P.cfg,c))))return;S.cfg=c;S.repAll[id]={};await switchSub(id);}
+async function renameSub(id,name,pre){const list=subs().map(x=>x.id===id?{...x,name,pre}:{...x}),c={...S.cfg,subs:list,subCur:curSubId()};
+  if(id===curSubId()&&c.mplan)c.mplan={...c.mplan,company:name,pre:pre||c.mplan.pre};else{const x=list.find(y=>y.id===id);if(x.mplan)x.mplan={...x.mplan,company:name,pre:pre||x.mplan.pre};}
+  if(await save(()=>Sec.writeJSON(P.cfg,c),'협력업체 이름을 바꿨습니다.')){S.cfg=c;S.subAdd=S.subRen=false;refresh();}}
+function subBar(){const L=subs(),cur=curSubId(),n=id=>Object.keys(S.repAll[id]||{}).length;
+  const sel=h('select',{'aria-label':'협력업체 고르기',onchange:e=>{const v=e.target.value;if(v==='+'){e.target.value=cur;S.subAdd=true;S.subRen=false;refresh();setTimeout(()=>$('sbNm')?.focus(),0);return;}switchSub(v);}},
+    ...L.map(x=>h('option',{value:x.id,text:`${subLabel(x)} · ${n(x.id)}일`,selected:x.id===cur})),h('option',{value:'+',text:'＋ 협력업체 추가…'}));
+  const box=h('div',{class:'card subbar'},h('div',{class:'sbrow'},h('b',{text:'협력업체'}),sel,
+    h('button',{class:'ghost',onclick:()=>{S.subAdd=!S.subAdd;S.subRen=false;refresh();setTimeout(()=>$('sbNm')?.focus(),0);}},'＋ 추가'),h('button',{class:'ghost',onclick:()=>{S.subRen=!S.subRen;S.subAdd=false;refresh();}},'이름')));
+  if(S.subAdd||S.subRen){const x=S.subRen?curSub():null,nm=h('input',{type:'text',id:'sbNm',maxLength:30,placeholder:'업체명 (예: 성일기계)',value:x?.name||'','aria-label':'업체명'}),
+      pr=h('input',{type:'text',id:'sbPre',maxLength:10,list:'sbPreL',placeholder:'공종 (예: 기계)',value:x?.pre||'','aria-label':'공종'});
+    const ok=async()=>{const a=nm.value.trim(),b=pr.value.trim();if(!a){nm.focus();return;}if(x)await renameSub(x.id,a,b);else await addSub(a,b);};
+    nm.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing)ok();});pr.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing)ok();});
+    box.append(h('div',{class:'sbform'},nm,pr,h('datalist',{id:'sbPreL'},...['기계','소방','전기','자동제어','가스','위생','공조'].map(v=>h('option',{value:v}))),
+      h('button',{class:'primary',onclick:ok},x?'저장':'추가'),h('button',{onclick:()=>{S.subAdd=S.subRen=false;refresh();}},'취소')),
+      h('div',{class:'hint2',text:x?'이름을 바꿔도 이 업체의 작업일보는 그대로입니다.':'업체마다 작업일보 · 시공계획서 · 투입계획이 따로 저장됩니다. 추가하면 바로 그 업체로 바뀝니다.'}));}
+  return box;}
+/* 다른 협력업체의 자료로 잠시 바꿔서 계산 (동기 함수만) */
+function withSub(id,fn){const R=S.reports,C=S.cfg;if(id!==curSubId()){const sb=subs().find(x=>x.id===id)||{};S.cfg={...C,subCur:id,mplan:sb.mplan,planDoc:sb.planDoc};S.reports=S.repAll[id]||{};}
+  try{return fn();}finally{S.reports=R;S.cfg=C;}}
+function homeSummaryCard(){const ym=TODAY.slice(0,7),L=subs();
+  const base=[...new Set(Object.values(S.repAll).flatMap(o=>Object.keys(o)))].filter(k=>k<=TODAY).sort().pop()||'';
+  const R=L.map(x=>withSub(x.id,()=>{const mp=MP(),{order}=coData(),months=planMonths(),sumA=(f,t)=>order.reduce((a,c)=>a+actSum(c,f,t),0),plan=(f,t)=>months.reduce((a,m)=>m>=f&&m<=t?a+sumK(planMD(m),MKEYS):a,0);
+    return{x,tdA:base?sumA(base,base):0,mA:sumA(ym+'-01',TODAY),mP:plan(ym,ym),cA:sumA('',TODAY),cP:plan('',ym),tot:plan('','9999'),has:Object.keys(S.reports).length>0||Object.keys(mp.rows).length>0,pl:Object.keys(mp.rows).length>0};}));
+  if(!R.some(r=>r.has))return null;const T=R.reduce((a,r)=>{for(const k of ['tdA','mA','mP','cA','cP','tot'])a[k]+=r[k];return a;},{tdA:0,mA:0,mP:0,cA:0,cP:0,tot:0});
   const row=(lb,a,p)=>{const r=p?a/p:0;return h('div',{class:'hsr'+(p&&a>p?' over':'')},h('span',{class:'l',text:lb}),h('span',{class:'v num',text:p?`${fmt(a)} / ${fmt(p)}`:fmt(a)}),
     h('span',{class:'bar2'},h('i',{style:`width:${Math.min(100,r*100).toFixed(1)}%`})),h('b',{class:'num',text:p?pctTxt(a,p):'-'}));};
-  return h('div',{class:'hcard hsum'},h('div',{class:'hh'},h('h3',null,'투입인원 현황 ',h('small',{class:'unit',text:'인·일'})),h('a',{class:'more',href:'#manpower'},'자세히 +')),
-    h('div',{class:'hsg'},h('div',{class:'hst1'},h('small',{text:base?`금일 투입 (${base.slice(5).replace('-','/')})`:'금일 투입'}),h('b',{class:'num',text:fmt(tdA)}),h('small',{text:'명'})),
-      h('div',{class:'hsrs'},row('당월',mA,mP),row('누계',cA,cP),row('전체 계획',cA,tot))),
-    Object.keys(mp.rows).length?null:h('div',{class:'hint2',text:'계획을 넣으면 투입률이 나옵니다 (작업일보 → 기록 · 불러오기).'}));}
+  const multi=R.filter(r=>r.has).length>1;
+  return h('div',{class:'hcard hsum'},h('div',{class:'hh'},h('h3',null,'투입인원 현황 ',h('small',{class:'unit',text:multi?`인·일 · 협력업체 ${R.filter(r=>r.has).length}곳 합계`:'인·일'})),h('a',{class:'more',href:'#manpower'},'자세히 +')),
+    h('div',{class:'hsg'},h('div',{class:'hst1'},h('small',{text:base?`금일 투입 (${base.slice(5).replace('-','/')})`:'금일 투입'}),h('b',{class:'num',text:fmt(T.tdA)}),h('small',{text:'명'})),
+      h('div',{class:'hsrs'},row('당월',T.mA,T.mP),row('누계',T.cA,T.cP),row('전체 계획',T.cA,T.tot))),
+    multi?h('div',{class:'hsco'},...R.filter(r=>r.has).map(r=>h('span',null,h('b',{text:r.x.name}),` 금일 ${fmt(r.tdA)} · 당월 ${fmt(r.mA)}${r.mP?` / ${fmt(r.mP)}`:''} · 누계 ${fmt(r.cA)}`))):null,
+    R.some(r=>r.pl)?null:h('div',{class:'hint2',text:'계획을 넣으면 투입률이 나옵니다 (작업일보 → 기록 · 불러오기).'}));}
 /* 시공계획서 PDF — 저장 폴더에 암호화 보관, 인원 투입 계획 쪽을 보며 계획 수량 입력 / 글자로 된 표면 자동으로 읽기 */
 const PD={doc:null,pdf:null,page:0};
 const planDoc=()=>S.cfg.planDoc||null;
@@ -992,7 +1034,7 @@ function mplanCard(){const mp=MP();let cur={company:mp.company,pre:mp.pre,rows:{
 const cleanWork=t=>String(t||'').replace(/[^가-힣A-Za-z0-9·/()\- ]/g,'').replace(/\s+/g,' ').trim().slice(0,40);
 /* 마감 기한 → 남은 기한 */
 /* 이슈 한 건 고치기 (목록 안에서 바로) */
-function issEditForm(it){const cos=[...new Set([...S.issues.map(i=>(i.company||'').trim()).filter(Boolean),...companyNames()])].sort((a,b)=>a.localeCompare(b,'ko'));
+function issEditForm(it){const cos=[...new Set([...S.issues.map(i=>(i.company||'').trim()).filter(Boolean),...companyNames(),...subs().map(x=>x.name)])].sort((a,b)=>a.localeCompare(b,'ko'));
   const co=h('input',{type:'text',id:'ieC',list:'ieCL',maxLength:60,value:it.company||'',placeholder:'비우면 공통','aria-label':'협력업체'}),
     lv=h('select',{id:'ieL','aria-label':'구분'},...Object.entries(LV).map(([k,[t]])=>h('option',{value:k,text:t,selected:(it.level||'info')===k}))),
     tx=h('textarea',{id:'ieT',rows:3,maxLength:1000,value:it.text||'','aria-label':'내용'}),
@@ -1096,7 +1138,7 @@ function todoCard(st){const F=S_HOME.todoF||'',dd=i=>dueInfo(i)?.d??null,re=()=>
   const doneT=S.issues.filter(i=>i.resolved&&i.resolvedAt===TODAY);
   if(doneT.length)list.append(h('details',{class:'tdd',open:!!S_HOME.todoDone,ontoggle:e=>{S_HOME.todoDone=e.target.open;}},h('summary',null,`오늘 완료 ${doneT.length}`),h('ul',null,...doneT.map(row))));
   // 바로 추가
-  const cos=[...new Set([...S.issues.map(i=>(i.company||'').trim()).filter(Boolean),...companyNames()])].sort((a,b)=>a.localeCompare(b,'ko'));
+  const cos=[...new Set([...S.issues.map(i=>(i.company||'').trim()).filter(Boolean),...companyNames(),...subs().map(x=>x.name)])].sort((a,b)=>a.localeCompare(b,'ko'));
   const co=h('input',{type:'text',id:'tdCo',list:'tdCoL',placeholder:'업체/공종',maxLength:20,value:S_HOME.todoCo||'','aria-label':'업체 또는 공종'}),
     tx=h('input',{type:'text',id:'tdTx',placeholder:'할 일 입력 후 Enter  (예: 소방 시공계획서 제출)',maxLength:200,'aria-label':'할 일'}),
     du=h('input',{type:'date',id:'tdDu','aria-label':'마감일',title:'마감일 (비워도 됨)'}),
@@ -1109,8 +1151,8 @@ function todoCard(st){const F=S_HOME.todoF||'',dd=i=>dueInfo(i)?.d??null,re=()=>
   const chips=h('div',{class:'tdf'},...Object.entries(flt).map(([k,[t,f]])=>{const n=st.open.filter(f).length;return h('button',{class:'tfc'+(F===k?' on':'')+(k==='over'&&n?' red':''),onclick:()=>{S_HOME.todoF=F===k?'':k;re();}},`${t} ${n}`);}));
   return h('div',{class:'hcard hiss',id:'todoCard'},h('div',{class:'hh'},h('h3',null,'TO DO LIST ',h('small',{class:'unit',text:`남은 ${st.open.length}건`})),h('a',{class:'more',href:'#issues'},'전체 관리 +')),form,chips,list);}
 function homeStats(){
-  const ks=Object.keys(S.reports).sort();const last=ks[ks.length-1];
-  const today=workersOn(TODAY);
+  const ks=[...new Set(Object.values(S.repAll).flatMap(o=>Object.keys(o)))].sort(),last=ks[ks.length-1];
+  const rs=Object.values(S.repAll).map(o=>o[TODAY]).filter(Boolean),today=rs.length?{v:rs.reduce((a,r)=>a+reportCount(r),0),src:'작업일보'}:workersOn(TODAY);
   const open=S.issues.filter(i=>!i.resolved);const late=S.tasks.filter(t=>taskState(t)[0]==='지연');
   return{last,today,open,late};}
 function dday(){const c=S.cfg;if(!c.start||!c.end)return null;const total=days(c.start,c.end)+1,gone=Math.min(total,Math.max(0,days(c.start,TODAY)+1));return{left:days(TODAY,c.end),pct:total>0?gone/total:0};}
@@ -1223,13 +1265,9 @@ MODULES.push({
         h('div',{class:'hc-date',id:'homeDate',text:`${now.getFullYear()}년 ${now.getMonth()+1}월 ${now.getDate()}일 (${DOW[now.getDay()]})`}),clock,),
       h('div',{class:'hcard'},miniCal()));
     // 가운데: 현황
-    const ks=Object.keys(S.reports).sort().reverse();
-    const ym=TODAY.slice(0,7),byProc={};let monthTotal=0;
-    for(const [k,r] of Object.entries(S.reports))if(k.startsWith(ym))dayEnts(r).forEach(e=>{const p=e.process||'미분류',c=eCnt(e);byProc[p]=(byProc[p]||0)+c;monthTotal+=c;});
-    const maxP=Math.max(1,...Object.values(byProc));
-    const procBars=h('div',{class:'pbars'},...Object.entries(byProc).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([p,c])=>h('div',{class:'pb'},h('span',{text:p}),h('div',{class:'bar'},h('i',{style:`width:${(c/maxP*100).toFixed(1)}%`})),h('b',{text:fmt(c)}))));
+    const ym=TODAY.slice(0,7);let monthTotal=0;
+    for(const o of Object.values(S.repAll))for(const [k,r] of Object.entries(o))if(k.startsWith(ym))for(const e of dayEnts(r))monthTotal+=eCnt(e);
     const todo=todoCard(st);
-    const more=(href)=>h('a',{class:'more',href},'더보기 +');
     const center=h('section',{class:'hcol hmid'},
       h('div',{class:'hbanner'},h('div',null,h('small',null,'오늘의 현장'),h('h2',{text:S.cfg.site||'현장명을 입력해 주세요'}),
           h('p',{text:st.last?`마지막 작업일보 ${st.last} · 이번 달 출력 ${fmt(monthTotal)}명`:'아직 저장된 작업일보가 없습니다. 작업일보 PDF를 올려 시작하세요.'})),
@@ -1304,7 +1342,7 @@ function secMsg(t,bad){const m=$('secMsg');m.textContent=t||'';m.style.color=bad
 function clearPw(){['secOld','secNew','secNew2','secBkPw','secImpPw'].forEach(id=>{$(id).value='';});}
 $('btnSec').onclick=()=>{
   $('secIdle').value=String(Sec.idleMinutes());clearPw();secMsg('');
-  $('secWhere').textContent=Sec.mode()==='fs'?`저장 폴더 "${Sec.folderName()}" · 작업일보 ${Object.keys(S.reports).length}일치 · 이슈 ${S.issues.length}건 (모두 암호화)`:'브라우저 내부에 암호화해서 저장 중입니다. 암호화 백업을 자주 만들어 주세요.';
+  $('secWhere').textContent=Sec.mode()==='fs'?`저장 폴더 "${Sec.folderName()}" · 작업일보 ${Object.values(S.repAll).reduce((a,o)=>a+Object.keys(o).length,0)}일치 · 이슈 ${S.issues.length}건 (모두 암호화)`:'브라우저 내부에 암호화해서 저장 중입니다. 암호화 백업을 자주 만들어 주세요.';
   $('btnChangeDir').hidden=!Sec.hasFS;$('dSec').showModal();};
 $('secIdle').onchange=e=>{Sec.setIdle(e.target.value);secMsg(`${e.target.value}분 동안 조작이 없으면 자동으로 잠급니다.`);};
 $('btnLock').onclick=()=>Sec.lock();
@@ -1318,7 +1356,7 @@ $('secChange').onclick=async()=>{
 $('secExport').onclick=async()=>{
   const b=$('secExport');b.disabled=true;secMsg('암호화하는 중…');
   try{const extra={};for(const f of EXT.backup)Object.assign(extra,await f());
-    const ok=await Sec.exportBackup($('secBkPw').value,{...extra,cfg:S.cfg,tasks:S.tasks,issues:S.issues,daily:S.daily,reports:S.reports});
+    const ok=await Sec.exportBackup($('secBkPw').value,{...extra,cfg:S.cfg,tasks:S.tasks,issues:S.issues,daily:S.daily,reports:S.repAll[SUB0]||{},subReports:S.repAll});
     ok?secMsg('암호화 백업 파일(.mechbak)을 저장했습니다. 원본 PDF는 들어가지 않으니 저장 폴더도 함께 보관하세요.'):secMsg('비밀번호가 맞지 않아요.',1);}
   catch(e){secMsg(e.message,1);}finally{b.disabled=false;clearPw();}};
 $('secImport').onclick=async()=>{
@@ -1331,12 +1369,14 @@ $('secImport').onclick=async()=>{
     await restoreData(d);secMsg('백업으로 복원했습니다.');}
   catch(e){secMsg(e.message,1);}finally{b.disabled=false;clearPw();$('secImpFile').value='';}};
 async function restoreData(b){
-  for(const k of Object.keys(S.reports))if(!(b.reports||{})[k])await Sec.remove(P.report(k));
+  const SR=b.subReports&&typeof b.subReports==='object'?b.subReports:{[SUB0]:b.reports||{}};
+  for(const [id,rs] of Object.entries(S.repAll))for(const k of Object.keys(rs))if(!(SR[id]||{})[k])await Sec.remove(repPath(id,k));
   await Sec.writeJSON(P.cfg,b.cfg||{});
   await Sec.writeJSON(P.tasks,{items:Array.isArray(b.tasks)?b.tasks:[]});
   await Sec.writeJSON(P.issues,{items:Array.isArray(b.issues)?b.issues:[]});
-  for(const [k,r] of Object.entries(b.reports||{}))if(isDate(k)&&r&&typeof r==='object'){const have=new Set(repFiles(S.reports[k]||{}).map(f=>f.path));const files=repFiles(r).filter(f=>have.has(f.path)).map(f=>({path:String(f.path),name:String(f.name||''),process:String(f.process||'')}));
-    await Sec.writeJSON(P.report(k),{...r,date:k,files,file:files[0]?.path||''});}
+  for(const [id,rs] of Object.entries(SR)){if(!/^[a-z0-9]{1,24}$/i.test(id)||!rs||typeof rs!=='object')continue;
+    for(const [k,r] of Object.entries(rs))if(isDate(k)&&r&&typeof r==='object'){const have=new Set(repFiles(S.repAll[id]?.[k]||{}).map(f=>f.path));const files=repFiles(r).filter(f=>have.has(f.path)).map(f=>({path:String(f.path),name:String(f.name||''),process:String(f.process||'')}));
+      await Sec.writeJSON(repPath(id,k),{...r,date:k,files,file:files[0]?.path||''});}}
   const months={};for(const [k,v] of Object.entries(b.daily||{}))if(isDate(k))(months[k.slice(0,7)]=months[k.slice(0,7)]||{})[k]=v;
   for(const ym of new Set([...Object.keys(months),...Object.keys(S.daily).map(k=>k.slice(0,7))]))await Sec.writeJSON(P.daily(ym),{month:ym,days:months[ym]||{}});
   for(const f of EXT.restore)await f(b);
@@ -1354,18 +1394,20 @@ $('fCfg').onsubmit=async e=>{e.preventDefault();$('dCfg').close();const c={site:
 Sec.onBeforeLock(async()=>{
   for(const f of EXT.onBeforeLock)await f().catch(e=>console.error(e));
   await flushAllSaves().catch(()=>{});
-  if(!S.drafts.length)return;const list=[];
-  const seen=new Map();   // 한 파일에서 나온 여러 날짜는 원본을 한 번만 보관
-  for(let i=0;i<S.drafts.length;i++){const d=S.drafts[i],o={...d};delete o.fileObj;
-    if(d.fileObj){if(!seen.has(d.fileObj)){await Sec.writeBlob(P.draftPdf(i),d.fileObj);seen.set(d.fileObj,i);}o.pdfIdx=seen.get(d.fileObj);}list.push(o);}
-  await Sec.writeJSON(P.draft,{drafts:list,at:new Date().toISOString()});
+  S.draftsBy[curSubId()]=S.drafts;
+  for(const [id,ds] of Object.entries(S.draftsBy)){if(!ds||!ds.length)continue;const list=[];
+    const seen=new Map();   // 한 파일에서 나온 여러 날짜는 원본을 한 번만 보관
+    for(let i=0;i<ds.length;i++){const d=ds[i],o={...d};delete o.fileObj;
+      if(d.fileObj){if(!seen.has(d.fileObj)){await Sec.writeBlob(draftPdfPath(id,i),d.fileObj);seen.set(d.fileObj,i);}o.pdfIdx=seen.get(d.fileObj);}list.push(o);}
+    await Sec.writeJSON(draftPath(id),{drafts:list,at:new Date().toISOString()});}
 });
-async function restoreDrafts(){
-  const o=await Sec.readJSON(P.draft);if(!o)return;
+async function restoreDrafts(){S.draftsBy={};
+  for(const sb of subs()){const o=await Sec.readJSON(draftPath(sb.id));if(!o)continue;const out=S.draftsBy[sb.id]=[];
   const blobs=new Map();
-  for(const d of o.drafts||[]){if(Array.isArray(d.entries)){d.entries=cleanEnts(d.entries);if(!d.entries.length)d.entries=[{name:'',process:'',trade:'',gongsu:1,count:1}];}if(d.pdfIdx!=null){if(!blobs.has(d.pdfIdx))blobs.set(d.pdfIdx,await Sec.readBlob(P.draftPdf(d.pdfIdx),'application/pdf'));const b=blobs.get(d.pdfIdx);if(b)d.fileObj=b;delete d.pdfIdx;}S.drafts.push(d);}
-  for(const i of blobs.keys())await Sec.remove(P.draftPdf(i));
-  await Sec.remove(P.draft);
+  for(const d of o.drafts||[]){if(Array.isArray(d.entries)){d.entries=cleanEnts(d.entries);if(!d.entries.length)d.entries=[{name:'',process:'',trade:'',gongsu:1,count:1}];}if(d.pdfIdx!=null){if(!blobs.has(d.pdfIdx))blobs.set(d.pdfIdx,await Sec.readBlob(draftPdfPath(sb.id,d.pdfIdx),'application/pdf'));const b=blobs.get(d.pdfIdx);if(b)d.fileObj=b;delete d.pdfIdx;}out.push(d);}
+  for(const i of blobs.keys())await Sec.remove(draftPdfPath(sb.id,i));
+  await Sec.remove(draftPath(sb.id));}
+  S.drafts=S.draftsBy[curSubId()]||[];
   if(S.drafts.length){S.tab.manpower=S.drafts.length>1?'load':'direct';setStatus(`잠그기 전에 작성 중이던 작업일보 ${S.drafts.length}건을 되살렸습니다.`,6000);}
 }
 Sec.onBroken(()=>setStatus('⚠ 저장된 파일 일부를 열지 못해 저장을 멈췄습니다. 다시 열어도 같으면 암호화 백업으로 복원하세요.'));
