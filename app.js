@@ -1119,16 +1119,20 @@ function todoCard(st){const F=S_HOME.todoF||'',dd=i=>dueInfo(i)?.d??null,re=()=>
   const flt={'':['전체',()=>true],over:['기한 지남',i=>dd(i)!=null&&dd(i)<0],soon:['3일 내',i=>dd(i)!=null&&dd(i)>=0&&dd(i)<=3],bad:['긴급',i=>i.level==='bad'],none:['기한 없음',i=>!i.due]};
   const open=st.open.filter(flt[F]?.[1]||flt[''][1]).sort((a,b)=>issSort(a,b)||(a.level==='bad'?0:1)-(b.level==='bad'?0:1));
   const setDone=(id,v)=>updIssues(xs=>xs.map(x=>x.id===id?{...x,resolved:v,resolvedAt:v?TODAY:''}:x),v?'완료했습니다.':'다시 할 일로 되돌렸습니다.');
-  const row=it=>{const di=dueInfo(it),[l,c]=LV[it.level]||LV.info,meet=String(it.src||'').startsWith('meet:');
+  const row=(it,grouped)=>{const di=dueInfo(it),[l,c]=LV[it.level]||LV.info,meet=String(it.src||'').startsWith('meet:');
     return h('li',{class:'td'+(it.resolved?' done':'')+(it.level==='bad'?' bad':'')+(!it.resolved&&di&&di.d<0?' over':'')},
       h('input',{type:'checkbox',checked:!!it.resolved,'aria-label':'완료',title:it.resolved?'체크를 풀면 다시 할 일로':'체크하면 완료',onchange:e=>setDone(it.id,e.target.checked)}),
-      h('span',{class:'tco',text:issLabel(issCo(it))}),
+      grouped?null:h('span',{class:'tco',text:issLabel(issCo(it))}),
       h('a',{class:'ttx',href:'#issues',title:`${it.text||''}\n등록 ${it.date||'-'}`+(meet?' · 회의록':''),text:it.text||'(내용 없음)'}),
       it.level!=='warn'&&!it.resolved?h('span',{class:'chip '+c,text:l}):null,meet?h('span',{class:'tsrc',text:'회의록'}):null,
       it.resolved?h('span',{class:'dt',text:'완료'}):di?h('span',{class:'chip '+di.c,text:di.t}):h('span',{class:'dt',text:'기한 없음'}));};
   const list=h('div',{class:'tdl'});
-  // 두 칸으로 나눠 담기 — 마감 순으로 앞 절반은 왼쪽, 나머지는 오른쪽
-  const half=Math.ceil(open.length/2),cols=[h('div',{class:'tdc'},h('ul',null,...open.slice(0,half).map(row))),h('div',{class:'tdc'},h('ul',null,...open.slice(half).map(row)))];
+  // 업체 · 공종별로 묶어서(묶음 안은 마감 순) 왼쪽 · 오른쪽 두 칸에 줄 수가 비슷하게 나눠 담기
+  const G={};for(const it of open)(G[issCo(it)]=G[issCo(it)]||[]).push(it);
+  const gs=Object.entries(G).sort((a,b)=>(a[0]==='공통')-(b[0]==='공통')||a[0].localeCompare(b[0],'ko')),cols=[h('div',{class:'tdc'}),h('div',{class:'tdc'})],cnt=[0,0];
+  const tot=gs.reduce((a,[,xs])=>a+xs.length+1,0);
+  for(const [co,xs] of gs){const c=cnt[0]+xs.length/2<tot/2||!cnt[0]?0:1;cnt[c]+=xs.length+1;
+    cols[c].append(h('div',{class:'tdg'},h('b',{text:issLabel(co)}),h('small',{text:`${xs.length}`})),h('ul',null,...xs.map(it=>row(it,true))));}
   if(open.length)list.append(h('div',{class:'tdcols'},...cols));
   if(!open.length)list.append(h('div',{class:'empty',text:F?'이 조건의 할 일이 없습니다.':'할 일이 없습니다. 위 칸에 적고 Enter 를 누르면 추가됩니다.'}));
   const doneT=S.issues.filter(i=>i.resolved&&i.resolvedAt===TODAY);
