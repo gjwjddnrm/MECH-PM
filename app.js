@@ -1018,6 +1018,37 @@ function donutChart(){const tot=coTotals(),keys=orderKeys(Object.keys(tot).filte
 function alertCard(){const al=allPlanAlerts();if(!al.length)return null;const bad=al.some(a=>a.level==='bad');
   return h('div',{class:'hcard '+(bad?'badbox':'warnbox')},h('div',{class:'hh'},h('h3',null,bad?'⚠ 투입 인원 계획 초과':'⚠ 투입 인원 주의'),h('a',{class:'more',href:'#manpower'},'기계-1 보기')),
     h('div',{class:'alerts'},...al.map(a=>h('div',null,h('span',{class:'chip '+(a.level==='bad'?'c-bad':'c-warn'),text:a.level==='bad'?'초과':'주의'}),h('span',{text:a.text})))));}
+/* 홈 TO DO LIST — 이슈 목록(S.issues)을 할 일처럼: 바로 추가 · 체크로 완료 · 마감별 묶음 · 필터 */
+function todoCard(st){const F=S_HOME.todoF||'',dd=i=>dueInfo(i)?.d??null,re=()=>{const c=$('todoCard');if(c)c.replaceWith(todoCard(homeStats()));};
+  const flt={'':['전체',()=>true],over:['기한 지남',i=>dd(i)!=null&&dd(i)<0],soon:['3일 내',i=>dd(i)!=null&&dd(i)>=0&&dd(i)<=3],bad:['긴급',i=>i.level==='bad'],none:['기한 없음',i=>!i.due]};
+  const open=st.open.filter(flt[F]?.[1]||flt[''][1]).sort((a,b)=>(a.level==='bad'?0:1)-(b.level==='bad'?0:1)||issSort(a,b));
+  const grp=[['기한 지남',i=>dd(i)!=null&&dd(i)<0],['오늘',i=>dd(i)===0],['7일 이내',i=>dd(i)>0&&dd(i)<=7],['그 이후',i=>dd(i)>7],['기한 없음',i=>dd(i)==null]];
+  const setDone=(id,v)=>updIssues(xs=>xs.map(x=>x.id===id?{...x,resolved:v,resolvedAt:v?TODAY:''}:x),v?'완료했습니다.':'다시 할 일로 되돌렸습니다.');
+  const row=it=>{const di=dueInfo(it),[l,c]=LV[it.level]||LV.info,meet=String(it.src||'').startsWith('meet:');
+    return h('li',{class:'td'+(it.resolved?' done':'')+(it.level==='bad'?' bad':'')+(!it.resolved&&di&&di.d<0?' over':'')},
+      h('input',{type:'checkbox',checked:!!it.resolved,'aria-label':'완료',title:it.resolved?'체크를 풀면 다시 할 일로':'체크하면 완료',onchange:e=>setDone(it.id,e.target.checked)}),
+      h('span',{class:'tco',text:issLabel(issCo(it))}),
+      h('a',{class:'ttx',href:'#issues',title:`${it.text||''}\n등록 ${it.date||'-'}`+(meet?' · 회의록':''),text:it.text||'(내용 없음)'}),
+      it.level!=='warn'&&!it.resolved?h('span',{class:'chip '+c,text:l}):null,meet?h('span',{class:'tsrc',text:'회의록'}):null,
+      it.resolved?h('span',{class:'dt',text:'완료'}):di?h('span',{class:'chip '+di.c,text:di.t}):h('span',{class:'dt',text:'-'}));};
+  const list=h('div',{class:'tdl'});
+  for(const [g,f] of grp){const xs=open.filter(f);if(!xs.length)continue;list.append(h('div',{class:'tdg'+(g==='기한 지남'?' over':'')},h('b',{text:g}),h('small',{text:`${xs.length}`})),h('ul',null,...xs.map(row)));}
+  if(!open.length)list.append(h('div',{class:'empty',text:F?'이 조건의 할 일이 없습니다.':'할 일이 없습니다. 위 칸에 적고 Enter 를 누르면 추가됩니다.'}));
+  const doneT=S.issues.filter(i=>i.resolved&&i.resolvedAt===TODAY);
+  if(doneT.length)list.append(h('details',{class:'tdd',open:!!S_HOME.todoDone,ontoggle:e=>{S_HOME.todoDone=e.target.open;}},h('summary',null,`오늘 완료 ${doneT.length}`),h('ul',null,...doneT.map(row))));
+  // 바로 추가
+  const cos=[...new Set([...S.issues.map(i=>(i.company||'').trim()).filter(Boolean),...companyNames()])].sort((a,b)=>a.localeCompare(b,'ko'));
+  const co=h('input',{type:'text',id:'tdCo',list:'tdCoL',placeholder:'업체/공종',maxLength:20,value:S_HOME.todoCo||'','aria-label':'업체 또는 공종'}),
+    tx=h('input',{type:'text',id:'tdTx',placeholder:'할 일 입력 후 Enter  (예: 소방 시공계획서 제출)',maxLength:200,'aria-label':'할 일'}),
+    du=h('input',{type:'date',id:'tdDu','aria-label':'마감일',title:'마감일 (비워도 됨)'}),
+    ur=h('label',{class:'tdur',title:'긴급'},h('input',{type:'checkbox',id:'tdUr'}),'긴급');
+  const add=async()=>{let t=tx.value.trim(),c=co.value.trim();if(!t){tx.focus();return;}S_HOME.todoCo=c;const m=t.match(/^\[([^\]]{1,20})\]\s*(.+)$/);if(m&&!c){c=m[1].trim();t=m[2].trim();}
+    const it={id:uid(),company:c,text:t,level:ur.querySelector('input').checked?'bad':'warn',date:TODAY,due:du.value||'',resolved:false,resolvedAt:''};
+    await updIssues(xs=>[...xs,it],'할 일을 추가했습니다.');setTimeout(()=>$('tdTx')?.focus(),0);};
+  tx.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();add();}});
+  const form=h('div',{class:'tdadd'},co,h('datalist',{id:'tdCoL'},...cos.map(v=>h('option',{value:v}))),tx,du,ur,h('button',{class:'primary',onclick:add},'추가'));
+  const chips=h('div',{class:'tdf'},...Object.entries(flt).map(([k,[t,f]])=>{const n=st.open.filter(f).length;return h('button',{class:'tfc'+(F===k?' on':'')+(k==='over'&&n?' red':''),onclick:()=>{S_HOME.todoF=F===k?'':k;re();}},`${t} ${n}`);}));
+  return h('div',{class:'hcard hiss',id:'todoCard'},h('div',{class:'hh'},h('h3',null,'TO DO LIST ',h('small',{class:'unit',text:`남은 ${st.open.length}건`})),h('a',{class:'more',href:'#issues'},'전체 관리 +')),form,chips,list);}
 function homeStats(){
   const ks=Object.keys(S.reports).sort();const last=ks[ks.length-1];
   const today=workersOn(TODAY);
@@ -1035,7 +1066,7 @@ function miniCal(){
       title:its.length?`${k} 마감 ${its.length}건${over?' (기한 지남)':''}\n`+its.map(i=>`· [${issLabel(issCo(i))}] ${i.text||''}`).join('\n'):k,
       onclick:()=>{if(its.length)location.hash='#issues';}},String(d),its.length?h('i',{text:its.length}):null));}
   return h('div',{class:'mc'},h('div',{class:'mc-head'},h('button',{class:'ghost','aria-label':'이전 달',onclick:()=>shift(-1)},'‹'),h('b',{text:`${y}.${pad(m)}`}),h('button',{class:'ghost','aria-label':'다음 달',onclick:()=>shift(1)},'›')),grid,
-    h('p',{class:'mc-note',text:'숫자 = 그날이 마감 기한인 미해결 이슈 (빨강 = 기한 지남) · 누르면 이슈 목록'}));}
+    h('p',{class:'mc-note',text:'숫자 = 그날 마감인 할 일 (빨강 = 기한 지남) · 누르면 이슈 목록'}));}
 /* ===== 현장 날씨 7일 (기상청 KMA 예보 모델 · Open-Meteo 제공) — 좌표(소수 2자리 ≈ 1km)만 보내고 다른 정보는 보내지 않음 ===== */
 const WX={at:0,key:'',data:null,err:'',busy:false};
 /* 날씨 위치 고르기 지도 — 외부 스크립트 없이 OpenStreetMap 그림 타일만 사용 */
@@ -1128,7 +1159,7 @@ MODULES.push({
           h('button',{class:'ghost',onclick:()=>$('btnCfg').click()},'공기(착공·준공일) 입력하기'),
         h('div',{class:'circles'},
           h('a',{class:'circ g',href:'#manpower'},h('small',null,'오늘 출력'),h('b',{text:st.today?fmt(st.today.v):'-'}),h('em',null,'명')),
-          h('a',{class:'circ y',href:'#issues'},h('small',null,'미해결 이슈'),h('b',{text:st.open.length}),h('em',null,'건')),
+          h('a',{class:'circ y',href:'#issues'},h('small',null,'할 일'),h('b',{text:st.open.length}),h('em',null,'건')),
           h('a',{class:'circ r',href:'#issues'},h('small',null,'긴급 이슈'),h('b',{text:st.open.filter(i=>i.level==='bad').length}),h('em',null,'건'))),
         h('div',{class:'hc-date',id:'homeDate',text:`${now.getFullYear()}년 ${now.getMonth()+1}월 ${now.getDate()}일 (${DOW[now.getDay()]})`}),clock,),
       h('div',{class:'hcard'},miniCal()));
@@ -1138,21 +1169,14 @@ MODULES.push({
     for(const [k,r] of Object.entries(S.reports))if(k.startsWith(ym))dayEnts(r).forEach(e=>{const p=e.process||'미분류',c=eCnt(e);byProc[p]=(byProc[p]||0)+c;monthTotal+=c;});
     const maxP=Math.max(1,...Object.values(byProc));
     const procBars=h('div',{class:'pbars'},...Object.entries(byProc).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([p,c])=>h('div',{class:'pb'},h('span',{text:p}),h('div',{class:'bar'},h('i',{style:`width:${(c/maxP*100).toFixed(1)}%`})),h('b',{text:fmt(c)}))));
-    const due=i=>dueInfo(i)?.d??1e9,ord=st.open.sort((a,b)=>(due(a)<0?0:1)-(due(b)<0?0:1)||(a.level==='bad'?0:1)-(b.level==='bad'?0:1)||issSort(a,b));
-    const iss=h('ul',{class:'hlist hiss-l'});
-    for(const it of ord){const [l,c]=LV[it.level]||LV.info;const di=dueInfo(it),meet=String(it.src||'').startsWith('meet:');
-      iss.append(h('li',{class:di&&di.d<0?'over':''},h('a',{href:'#issues'},h('span',{class:'chip '+c,text:l}),
-        h('span',{class:'tx2'},h('b',{text:issLabel(issCo(it))}),h('span',{text:it.title||it.text||'(내용 없음)'}),h('small',{text:`등록 ${md(it.date)||'-'}`+(meet?' · 회의록':'')})),
-        di?h('span',{class:'chip '+di.c,text:di.t}):h('span',{class:'dt',text:'기한 없음'})),
-        h('label',{class:'ick',title:'체크하면 해결 처리'},h('input',{type:'checkbox','aria-label':'해결',onchange:()=>updIssues(xs=>xs.map(x=>x.id===it.id?{...x,resolved:true,resolvedAt:TODAY}:x),'해결 처리했습니다.')}),h('small',{text:'해결'}))));}
-    const cntD=f=>st.open.filter(f).length,sumRow=h('div',{class:'hiss-s'},...[['기한 지남',cntD(i=>due(i)<0),'c-bad'],['3일 내 마감',cntD(i=>due(i)>=0&&due(i)<=3),'c-warn'],['긴급',cntD(i=>i.level==='bad'),'c-bad'],['기한 없음',cntD(i=>!i.due),'c-mute']].map(([t,n,c])=>h('span',{class:'chip '+(n?c:'c-mute'),text:`${t} ${n}`})));
+    const todo=todoCard(st);
     const more=(href)=>h('a',{class:'more',href},'더보기 +');
     const center=h('section',{class:'hcol hmid'},
       h('div',{class:'hbanner'},h('div',null,h('small',null,'오늘의 현장'),h('h2',{text:S.cfg.site||'현장명을 입력해 주세요'}),
           h('p',{text:st.last?`마지막 작업일보 ${st.last} · 이번 달 출력 ${fmt(monthTotal)}명`:'아직 저장된 작업일보가 없습니다. 작업일보 PDF를 올려 시작하세요.'})),
         ),
       alertCard(),homeSummaryCard(),
-      h('div',{class:'hcard hiss'},h('div',{class:'hh'},h('h3',null,`미해결 이슈 (${st.open.length})`),more('#issues')),st.open.length?sumRow:null,st.open.length?iss:h('div',{class:'empty',text:'미해결 이슈가 없습니다. 회의록에서 체크하거나 [이슈 · 특이사항]에서 등록하면 여기에 모입니다.'})));
+      todo);
     // 오른쪽: 바로가기 + 업무 메뉴
     const lk=h('div',{class:'tiles'},...links().map(l=>{const t=tile(l.icon||'i-link',l.name,l.color||LINK_COLORS[0],()=>openLink(l),safeUrl(l.url)?null:h('em',{class:'need',text:'주소 입력'}));
         t.title=safeUrl(l.url)||'눌러서 주소를 입력하세요';t.oncontextmenu=e=>{e.preventDefault();editLink(l);};return t;}),
