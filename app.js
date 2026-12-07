@@ -1032,7 +1032,11 @@ function todoCard(st){const F=S_HOME.todoF||'',dd=i=>dueInfo(i)?.d??null,re=()=>
       it.level!=='warn'&&!it.resolved?h('span',{class:'chip '+c,text:l}):null,meet?h('span',{class:'tsrc',text:'회의록'}):null,
       it.resolved?h('span',{class:'dt',text:'완료'}):di?h('span',{class:'chip '+di.c,text:di.t}):h('span',{class:'dt',text:'-'}));};
   const list=h('div',{class:'tdl'});
-  for(const [g,f] of grp){const xs=open.filter(f);if(!xs.length)continue;list.append(h('div',{class:'tdg'+(g==='기한 지남'?' over':'')},h('b',{text:g}),h('small',{text:`${xs.length}`})),h('ul',null,...xs.map(row)));}
+  // 두 칸으로 나눠 담기 — 앞 절반은 왼쪽, 나머지는 오른쪽 (묶음이 갈라지면 오른쪽에 '계속' 머리)
+  const seq=grp.map(([g,f])=>[g,open.filter(f)]).filter(x=>x[1].length),half=Math.ceil(open.length/2),cols=[h('div',{class:'tdc'}),h('div',{class:'tdc'})];let k=0;
+  for(const [g,xs] of seq){let i=0;while(i<xs.length){const c=k<half?0:1,take=c===0?Math.min(xs.length-i,half-k):xs.length-i;
+    cols[c].append(h('div',{class:'tdg'+(g==='기한 지남'?' over':'')},h('b',{text:g+(i>0?' (계속)':'')}),h('small',{text:`${xs.length}`})),h('ul',null,...xs.slice(i,i+take).map(row)));i+=take;k+=take;}}
+  if(open.length)list.append(h('div',{class:'tdcols'},...cols));
   if(!open.length)list.append(h('div',{class:'empty',text:F?'이 조건의 할 일이 없습니다.':'할 일이 없습니다. 위 칸에 적고 Enter 를 누르면 추가됩니다.'}));
   const doneT=S.issues.filter(i=>i.resolved&&i.resolvedAt===TODAY);
   if(doneT.length)list.append(h('details',{class:'tdd',open:!!S_HOME.todoDone,ontoggle:e=>{S_HOME.todoDone=e.target.open;}},h('summary',null,`오늘 완료 ${doneT.length}`),h('ul',null,...doneT.map(row))));
