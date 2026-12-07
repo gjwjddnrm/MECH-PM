@@ -645,6 +645,8 @@ MODULES.push({
       for(const co of shown){const its=S.issues.filter(i=>co==='*'?(!S.issCo||issCo(i)===S.issCo):issCo(i)===co).sort(issSort);if(!its.length)continue;const list=h('ul',{class:'recs'});
         for(const it of its){const [l,c]=LV[it.level]||LV.info;
           const acts=h('div',{style:'display:flex;gap:2px'}),ck=h('label',{class:'ick',title:it.resolved?'체크를 풀면 미결로 되돌립니다':'체크하면 해결 처리'},h('input',{type:'checkbox',checked:!!it.resolved,'aria-label':'해결',onchange:e=>updIssues(xs=>xs.map(x=>x.id===it.id?{...x,resolved:e.target.checked,resolvedAt:e.target.checked?TODAY:''}:x),e.target.checked?'해결 처리했습니다.':'미결로 되돌렸습니다.')}),h('small',{text:'해결'}));
+          if(S.issEdit===it.id){list.append(issEditForm(it));continue;}
+          acts.append(h('button',{class:'ghost',title:'내용 · 업체 · 구분 · 날짜 고치기',onclick:()=>{S.issEdit=it.id;refresh();setTimeout(()=>$('ieT')?.focus(),0);}},'수정'));
           if(it.resolved){const b=h('button',{class:'ghost'},'삭제');armed(b,'삭제','삭제?',()=>updIssues(xs=>xs.filter(x=>x.id!==it.id)));acts.append(b);}
           const di=dueInfo(it),dueIn=h('input',{type:'date',class:'due',value:it.due||'','aria-label':'마감 기한',title:'마감 기한 바꾸기',onchange:e=>updIssues(xs=>xs.map(x=>x.id===it.id?{...x,due:e.target.value||''}:x),'마감 기한을 바꿨습니다.')});
           list.append(h('li',{class:'iss'+(it.resolved?' done':'')},ck,h('span',{class:'chip '+(it.resolved?'c-mute':c),text:it.resolved?'해결':l}),h('div',{class:'m',style:'cursor:default'},h('b',{style:it.resolved?'text-decoration:line-through;font-weight:500':'font-weight:500',text:(co==='*'?`[${issLabel(issCo(it))}] `:'')+it.text}),
@@ -946,6 +948,19 @@ function mplanCard(){const mp=MP();let cur={company:mp.company,pre:mp.pre,rows:{
 /* 작업내용 글자 정리 (판독 잡티 제거) */
 const cleanWork=t=>String(t||'').replace(/[^가-힣A-Za-z0-9·/()\- ]/g,'').replace(/\s+/g,' ').trim().slice(0,40);
 /* 마감 기한 → 남은 기한 */
+/* 이슈 한 건 고치기 (목록 안에서 바로) */
+function issEditForm(it){const cos=[...new Set([...S.issues.map(i=>(i.company||'').trim()).filter(Boolean),...companyNames()])].sort((a,b)=>a.localeCompare(b,'ko'));
+  const co=h('input',{type:'text',id:'ieC',list:'ieCL',maxLength:60,value:it.company||'',placeholder:'비우면 공통','aria-label':'협력업체'}),
+    lv=h('select',{id:'ieL','aria-label':'구분'},...Object.entries(LV).map(([k,[t]])=>h('option',{value:k,text:t,selected:(it.level||'info')===k}))),
+    tx=h('textarea',{id:'ieT',rows:3,maxLength:1000,value:it.text||'','aria-label':'내용'}),
+    dt=h('input',{type:'date',id:'ieD',value:it.date||'','aria-label':'발생일'}),du=h('input',{type:'date',id:'ieDue',value:it.due||'','aria-label':'마감 기한'}),msg=h('span',{class:'hint2'});
+  const done=()=>{S.issEdit='';refresh();};
+  const sv=async()=>{const t=tx.value.trim();if(!t){msg.textContent='내용을 적어 주세요.';tx.focus();return;}
+    S.issEdit='';await updIssues(xs=>xs.map(x=>x.id===it.id?{...x,company:co.value.trim().slice(0,60),level:lv.value,text:t,date:dt.value||x.date,due:du.value||''}:x),'이슈를 고쳤습니다.');};
+  const del=h('button',{type:'button',class:'ghost'},'삭제');armed(del,'삭제','정말 삭제?',()=>{S.issEdit='';updIssues(xs=>xs.filter(x=>x.id!==it.id),'이슈를 삭제했습니다.');});
+  tx.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();sv();}else if(e.key==='Escape')done();});
+  return h('li',{class:'iedit'},h('div',{class:'ieg'},h('label',null,'협력업체',co,h('datalist',{id:'ieCL'},...cos.map(v=>h('option',{value:v})))),h('label',null,'구분',lv),h('label',null,'발생일',dt),h('label',null,'마감 기한',du)),
+    h('label',null,'내용',tx),h('div',{class:'iebt'},del,msg,h('span',{style:'flex:1'}),h('button',{type:'button',onclick:done},'취소'),h('button',{type:'button',class:'primary',onclick:sv},'저장')));}
 function dueInfo(it){if(!it.due)return null;if(it.resolved)return{t:'마감 '+md(it.due),c:'c-mute',d:null};const d=days(TODAY,it.due);
   return{d,t:d>0?`D-${d}`:d===0?'오늘 마감':`${-d}일 지남`,c:d<0?'c-bad':d<=3?'c-warn':'c-info'};}
 const issSort=(a,b)=>(a.resolved-b.resolved)||((a.due||'9999')).localeCompare(b.due||'9999')||(b.date||'').localeCompare(a.date||'');
