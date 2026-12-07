@@ -126,7 +126,7 @@ MODULES.push({
         ks.length?h('div',{class:'row2'},h('button',{onclick:()=>{ks.forEach(k=>S.checked.add(k));refresh();}},'전체 선택'),h('button',{onclick:()=>{S.checked.clear();refresh();}},'선택 해제')):null,
         ks.length?list:h('div',{class:'empty',text:Object.keys(S.reports).length?'이 달에 저장된 작업일보가 없습니다.':'아직 저장된 기록이 없어요. 작업일보를 올리거나 [새로 작성] 후 "새 기록 저장"을 눌러 주세요.'}),
         ks.length?del:null,h('div',{class:'hint',text:'기록을 누르면 "직접 작성" 탭에서 내용을 고칠 수 있어요.'})));
-      p.append(planDocCard(),mplanCard(),planCard());
+      p.append(planDocCard(),mplanCard());
     }},
     {id:'direct',label:'직접 작성',render(p){p.append(subBar());
       if(!S.drafts.length){p.append(h('div',{class:'card'},h('h3',null,'작성 중인 작업일보 없음'),
@@ -209,7 +209,7 @@ const keyLabel=key=>{const p=planOf(key);return p&&p.proc&&p.company?`${p.compan
 function orderKeys(keys){const o=procList().map(pKey);return [...new Set(keys)].sort((a,b)=>{const ia=o.indexOf(a),ib=o.indexOf(b);return (ia<0?99:ia)-(ib<0?99:ib)||a.localeCompare(b,'ko');});}
 function colorIdx(key){const all=orderKeys([...procList().map(pKey),...companyNames()]);const i=all.indexOf(key);return i>=0&&i<6?i+1:0;}   // 6개 넘으면 회색(기타)
 /* 월별 실제 투입: {key:{sum, byDay:{date:n}}} */
-function monthActual(ym){const o={};for(const [k,r] of Object.entries(S.reports))if(k.startsWith(ym))for(const e of dayEnts(r)){const c=coOf(e),n=eCnt(e);const x=o[c]=o[c]||{sum:0,byDay:{}};x.sum+=n;x.byDay[k]=(x.byDay[k]||0)+n;}return o;}
+function monthActual(ym){const o={};for(const [id,rs] of Object.entries(S.repAll)){const sn=id===SUB0?'':(subs().find(x=>x.id===id)?.name||'').trim();for(const [k,r] of Object.entries(rs))if(k.startsWith(ym))for(const e of dayEnts(r)){const c=sn||coOf(e),n=eCnt(e);const x=o[c]=o[c]||{sum:0,byDay:{}};x.sum+=n;x.byDay[k]=(x.byDay[k]||0)+n;}}return o;}
 /* 계획 대비 경고 — bad: 이미 초과, warn: 이 속도면 초과 예상 / 하루 인원 초과 */
 function allPlanAlerts(){const cur=TODAY.slice(0,7),out=planAlerts(cur);
   const ms=[...new Set(procList().flatMap(p=>Object.keys(p.monthly||{})))].filter(m=>m<cur).sort().reverse();
@@ -237,34 +237,6 @@ function parsePlan(text){const out={};let col=-1;
     if(!m){const i=c.findIndex(x=>/M\/?D|공수|월예상/i.test(x));if(i>=0)col=i;continue;}
     const v=Number(String(col>0?c[col]||'':c[c.length-1]).replace(/[^\d.]/g,''));if(v>0&&+m[2]>=1&&+m[2]<=12)out[`${m[1]}-${pad(+m[2])}`]=Math.round(v);}
   return out;}
-function planCard(){const rows=procList().map(p=>({proc:p.proc||'',company:p.company||'',total:p.total||'',monthly:{...(p.monthly||{})}})),tot=coTotals();
-  for(const c of companyNames())if(!rows.some(r=>pKey(r)===c))rows.push({proc:'',company:c,total:'',monthly:{}});
-  const tb=h('tbody');
-  const row=(r,ri)=>{const key=pKey(r),n=tot[key]||0,pl=Number(r.total)||Object.values(r.monthly).reduce((a,b)=>a+b,0);
-    const ms=Object.keys(r.monthly).sort();
-    const ta=h('textarea',{rows:6,placeholder:'2026-09 125\n2026-10 150\n…  (월 · 예상 공수 M/D, 엑셀에서 복사해 붙여 넣어도 됩니다)',style:'width:100%;font-family:var(--mono);font-size:12px',value:ms.map(k=>`${k} ${r.monthly[k]}`).join('\n')});
-    ta.value=ms.map(k=>`${k} ${r.monthly[k]}`).join('\n');
-    const fi=h('input',{type:'file',accept:'.csv,.txt,text/csv,text/plain',hidden:true,onchange:async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>1e6){setStatus('파일이 너무 큽니다.');return;}ta.value=Object.entries(parsePlan(await f.text())).map(([k,v])=>`${k} ${v}`).join('\n');apply();}});
-    const info=h('span',{class:'hint2'});
-    const apply=()=>{r.monthly=parsePlan(ta.value);const k=Object.keys(r.monthly).sort(),sum=Object.values(r.monthly).reduce((a,b)=>a+b,0);
-      info.textContent=k.length?`${k.length}개월 (${k[0]} ~ ${k[k.length-1]}) · 합계 ${fmt(sum)} M/D`:'월별 계획 없음';if(k.length&&!Number(r.total)){r.total=sum;tin.value=sum;}};
-    ta.oninput=apply;
-    const tin=h('input',{type:'number',min:'0',value:r.total||'',placeholder:'M/D',style:'width:84px','aria-label':'총 투입 예상',oninput:e=>{r.total=e.target.value===''?'':Math.max(0,Math.round(Number(e.target.value)||0));}});
-    const coIn=h('input',{type:'text',value:r.company,list:'coList',placeholder:'케이텔',style:'width:100px','aria-label':'협력업체',oninput:e=>{r.company=e.target.value;}});
-    const det=h('details',{class:'plan-m'},h('summary',null,'월별 계획 ',info),ta,h('div',{class:'row2'},h('button',{onclick:()=>fi.click()},'파일 불러오기 (CSV)'),h('button',{onclick:()=>{ta.value='';apply();}},'비우기')),fi);
-    apply();
-    tb.append(h('tr',null,h('td',null,h('input',{type:'text',value:r.proc,list:'procList',placeholder:'소방',style:'width:80px','aria-label':'공정',oninput:e=>{r.proc=e.target.value;}})),h('td',null,coIn),h('td',null,tin),
-      h('td',{class:'num',text:fmt(n)}),h('td',null,pl?h('div',{class:'pbar',title:`${fmt(n)} / ${fmt(pl)}`},h('progress',{max:pl,value:Math.min(n,pl)}),h('span',{text:`${Math.round(n/pl*1000)/10}%`})):'-'),
-      h('td',null,h('button',{class:'ghost','aria-label':'이 줄 삭제',onclick:()=>{rows.splice(ri,1);rerender();}},'✕'))),
-      h('tr',{class:'sub'},h('td',{colspan:6},det)));};
-  const rerender=()=>{tb.replaceChildren();rows.forEach(row);};rerender();
-  return h('div',{class:'card'},h('h3',null,'공정 · 협력업체 · 투입 계획'),
-    h('div',{class:'hint',text:'공정마다 협력업체를 짝지어 두면 작업일보에서 공정이나 업체 중 하나만 써도 나머지가 자동으로 채워집니다. 총 투입 예상과 월별 계획(M/D = 인원×일)을 넣으면 홈 그래프·기계-1·초과 경고에 쓰입니다.'}),
-    h('div',{class:'scroll'},h('table',{class:'edit plan',style:'min-width:0'},h('thead',null,h('tr',null,...['공정','협력업체','총 예상(인·일)','누계(인·일)','투입률',''].map(x=>h('th',{text:x})))),tb)),
-    h('div',{class:'row2'},h('button',{onclick:()=>{rows.push({proc:'',company:'',total:'',monthly:{}});rerender();}},'+ 공정 추가'),h('button',{class:'primary',onclick:()=>savePlan(rows)},'저장')));}
-async function savePlan(rows){const procs=rows.filter(r=>(r.proc||'').trim()||(r.company||'').trim()).map(r=>({proc:(r.proc||'').trim().slice(0,30),company:(r.company||'').trim().slice(0,40),total:Math.max(0,Math.round(Number(r.total)||0)),monthly:r.monthly||{}}));
-  const keys=procs.map(pKey);if(new Set(keys).size!==keys.length){setStatus('같은 업체(공정)가 두 번 들어 있어요. 한 줄로 합쳐 주세요.',5000);return;}
-  const c={...S.cfg,procs};delete c.coPlan;if(await save(()=>Sec.writeJSON(P.cfg,c),'공정 · 협력업체 · 투입 계획을 저장했습니다.'))S.cfg=c;refresh();}
 function repFiles(r){return Array.isArray(r.files)?r.files.filter(f=>f&&f.path):(r.file?[{path:r.file,name:r.fileName||'',process:''}]:[]);}
 function newDraft(){const d={date:TODAY,file:'',entries:[{name:'',process:'',trade:'',gongsu:1,count:1}],notes:''};S.drafts.push(d);S.curD=d;}
 function editDraft(d){S.curD=d;openTab('direct');}
@@ -880,6 +852,9 @@ function subBar(){const L=subs(),cur=curSubId(),n=id=>Object.keys(S.repAll[id]||
     box.append(h('div',{class:'sbform'},nm,pr,h('datalist',{id:'sbPreL'},...['기계','소방','전기','자동제어','가스','위생','공조'].map(v=>h('option',{value:v}))),
       h('button',{class:'primary',onclick:ok},x?'저장':'추가'),h('button',{onclick:()=>{S.subAdd=S.subRen=false;refresh();}},'취소')),
       h('div',{class:'hint2',text:x?'이름을 바꿔도 이 업체의 작업일보는 그대로입니다.':'업체마다 작업일보 · 시공계획서 · 투입계획이 따로 저장됩니다. 추가하면 바로 그 업체로 바뀝니다.'}));}
+  const pd=planDoc(),mr=Object.keys(MP().rows).sort(),ok=(b,t)=>h('span',{class:'sbst'+(b?' ok':'')},(b?'✓ ':'○ ')+t);
+  box.append(h('div',{class:'sbsts'},ok(n(cur)>0,`작업일보 ${n(cur)}일`),ok(!!pd,pd?'시공계획서 있음':'시공계획서 없음'),ok(mr.length>0,mr.length?`투입계획 ${mr.length}개월`:'투입계획 없음')),
+    h('div',{class:'hint2',text:`아래 불러오기 · 시공계획서 · 투입계획 · 미리보기는 모두 「${curSub().name}」 것입니다. 위에서 업체를 바꾸면 전부 그 업체 것으로 바뀝니다.`}));
   return box;}
 /* 다른 협력업체의 자료로 잠시 바꿔서 계산 (동기 함수만) */
 function withSub(id,fn){const R=S.reports,C=S.cfg;if(id!==curSubId()){const sb=subs().find(x=>x.id===id)||{};S.cfg={...C,subCur:id,mplan:sb.mplan,planDoc:sb.planDoc};S.reports=S.repAll[id]||{};}
@@ -965,7 +940,7 @@ async function chartMeta(cv){const w=await ocrWorker();try{const {data}=await w.
   finally{w.terminate();}}
 function planDocCard(){const d=planDoc();
   const fi=h('input',{type:'file',accept:'application/pdf,.pdf',hidden:true,onchange:e=>{const f=e.target.files[0];e.target.value='';savePlanDoc(f);}});
-  const card=h('div',{class:'card'},h('h3',null,'시공계획서'),fi);
+  const card=h('div',{class:'card'},h('h3',null,h('span',null,'시공계획서 '),h('span',{class:'chip c-info',text:curSub().name})),fi);
   if(!d){card.append(h('div',{class:'hint',text:'시공계획서 PDF를 넣어 두면 저장 폴더에 암호화해서 보관하고, 인원 투입 계획 쪽을 옆에 띄워 놓고 아래 [구분별 월 투입 계획]에 계획 수량을 넣을 수 있어요. 계획표가 글자로 된 PDF면 자동으로 읽어 옵니다.'}),
     h('div',{class:'row2'},h('button',{class:'primary',onclick:()=>fi.click()},'시공계획서 PDF 넣기')));return card;}
   const pgIn=h('input',{type:'number',min:1,max:d.pages,value:d.page||1,style:'width:72px','aria-label':'쪽'});
@@ -1006,9 +981,9 @@ function mplanCard(){const mp=MP();let cur={company:mp.company,pre:mp.pre,rows:{
   const ta=h('textarea',{id:'mplanTa',rows:6,placeholder:'엑셀 [투입계획] 시트에서 업체 · 월 · 공통관리 · 기계관리 · 전기관리 · 기계작업 · 전기작업 · (계) · 월 근무일 칸을 복사해 붙여 넣으세요.\n예) 2026-09  1  1  1  1  1  25',style:'width:100%;font-family:var(--mono);font-size:12px'});
   const ks=Object.keys(cur.rows).sort();ta.value=ks.map(k=>{const r=cur.rows[k];return [k,r.cm,r.mm,r.em,r.mw,r.ew,r.days].join('\t');}).join('\n');
   const info=h('div',{class:'hint2'});
-  const coIn=h('input',{type:'text',value:cur.company,placeholder:'㈜케이텔',style:'width:140px','aria-label':'업체',oninput:e=>{cur.company=e.target.value;}});
+  cur.company=curSub().name;const coIn=h('b',{text:cur.company,title:'업체는 위 [협력업체]에서 고릅니다'});
   const preIn=h('input',{type:'text',value:cur.pre,placeholder:'소방',style:'width:70px','aria-label':'공정 머리글',oninput:e=>{cur.pre=e.target.value;}});
-  const apply=()=>{const r=parseMPlan(ta.value);cur.rows=r.rows;if(r.company&&!coIn.value.trim()){cur.company=r.company;coIn.value=r.company;}
+  const apply=()=>{const r=parseMPlan(ta.value);cur.rows=r.rows;
     const k=Object.keys(r.rows).sort();let t={CM:0,MM:0,EM:0,MW:0,EW:0};for(const m of k){const x=r.rows[m];for(const q of MKEYS)t[q]+=x[q.toLowerCase()]*x.days;}
     info.textContent=k.length?`${k.length}개월 (${k[0]} ~ ${k[k.length-1]}) · 관리 ${fmt(t.CM+t.MM+t.EM)} · 작업 ${fmt(t.MW+t.EW)} · 합계 ${fmt(sumK(t,MKEYS))} M/D`:'계획 없음';};
   ta.oninput=apply;ta.addEventListener('planfill',apply);apply();
@@ -1021,7 +996,7 @@ function mplanCard(){const mp=MP();let cur={company:mp.company,pre:mp.pre,rows:{
     if(!pr&&company){pr={proc:pre,company:nm,total:0,monthly:{}};procs.push(pr);}
     if(pr&&Object.keys(cur.rows).length){pr.monthly={};for(const [m,x] of Object.entries(cur.rows))pr.monthly[m]=(x.cm+x.mm+x.em+x.mw+x.ew)*x.days;pr.total=Object.values(pr.monthly).reduce((a,b)=>a+b,0);}
     const c={...S.cfg,mplan,procs};delete c.coPlan;if(await save(()=>Sec.writeJSON(P.cfg,c),'구분별 월 투입 계획을 저장했습니다.'))S.cfg=c;refresh();}},'저장');
-  return h('div',{class:'card'},h('h3',null,'구분별 월 투입 계획 (요약 · 월별 양식)'),
+  return h('div',{class:'card'},h('h3',null,h('span',null,'구분별 월 투입 계획'),h('span',{class:'chip c-info',text:curSub().name})),
     h('div',{class:'hint',text:'공통관리 · 기계관리 · 전기관리 · 기계작업 · 전기작업 인원과 월 근무일을 넣으면 기계-1 투입인원 현황, 기계-2 업체별 일별, 홈 그래프, 초과 경고에 쓰입니다. (M/D = 인원 × 근무일)'}),
     h('div',{class:'row2',style:'align-items:center'},h('label',{class:'f'},'업체',coIn),h('label',{class:'f'},'공정 머리글',preIn)),
     ta,info,h('div',{class:'row2'},h('button',{onclick:()=>fi.click()},'파일 불러오기 (CSV)'),saveBtn),fi);}
