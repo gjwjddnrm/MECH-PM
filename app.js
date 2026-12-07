@@ -150,8 +150,9 @@ MODULES.push({
     const ym=S.month,dates=monthDays(ym),inMonth=dates.filter(k=>S.reports[k]);
     const {proc,people,tot,totG}=aggregate(inMonth);
     box.append(h('div',{class:'pv-head'},h('div',{class:'l'},h('b',null,'미리보기'),` · ${Number(ym.slice(0,4))}년 ${Number(ym.slice(5))}월`),
-      h('div',{class:'tools'},h('select',{'aria-label':'양식 고르기',onchange:e=>{S.sheet=e.target.value;renderPreviewOnly();}},...[['','양식 전체'],['s1','기계-1 투입인원 현황'],['s2','기계-2 업체별 일별'],['s3','기계-3 인원 검색'],['s4','기계-4 인원별']].map(([v,t])=>h('option',{value:v,text:t,selected:v===(S.sheet||'')}))),h('input',{type:'month',value:ym,oninput:e=>{S.month=e.target.value||TODAY.slice(0,7);refresh();}}))));
-    if(S.sheet==='s5')S.sheet='';const show=S.sheet||'';summarySheets(box,ym,show);
+      h('div',{class:'tools'},h('select',{'aria-label':'양식 고르기',onchange:e=>{S.sheet=e.target.value;renderPreviewOnly();}},...[['','양식 전체'],['s1','기계-1 투입인원 현황'],['s2','기계-2 업체별 일별'],['s3','기계-3 인원 검색'],['s4','기계-4 인원별'],['s5','기계-5 기간별 투입현황']].map(([v,t])=>h('option',{value:v,text:t,selected:v===(S.sheet||'')}))),
+        S.sheet==='s5'?periodCtl():h('input',{type:'month',value:ym,oninput:e=>{S.month=e.target.value||TODAY.slice(0,7);refresh();}}))));
+    const show=S.sheet||'';summarySheets(box,ym,show);
     const p1=h('div',{class:'paper'});
     // 기계-1: 사람별(성명 · 직종 · 주요 작업내용 · 이달 · 총누계)을 관리자 / 기계 / 전기 작업자로 나눠서
     const c0=S.cfg,mEnd=dates[dates.length-1];p1.append(docTitle('기계-4','월간 출력 현황표 (인원별)',`${ym.replace('-','년 ')}월`),
@@ -177,6 +178,7 @@ MODULES.push({
       p1.append(h('div',{class:'p-note',text:'단위: 일(=공수, 1인 1일 1공수). 총누계는 이 달 말까지 전체 기간. 구분은 직종·공정·작업내용 글자로 자동 분류합니다 (소장·대리인·공무·관리 → 관리자, 전기·전공 → 전기, 그 밖 → 기계).'}));}
     else p1.append(h('div',{class:'p-empty',text:'이 달에 저장된 작업일보가 없습니다. 왼쪽에서 작업일보 PDF를 불러와 주세요.'}));
     if(!show||show==='s4')box.append(h('div',{class:'paper-wrap'},p1));
+    if(!show||show==='s5')periodSheet(box);
   }
 });
 function monthDays(ym){const [y,m]=ym.split('-').map(Number);const n=new Date(y,m,0).getDate();const a=[];for(let d=1;d<=n;d++)a.push(`${ym}-${pad(d)}`);return a;}
@@ -737,6 +739,47 @@ const dTot=d=>d?d.m+d.mw+d.ew:0;
 const actSum=(c,from,to,f=dTot)=>Object.entries(c.days).reduce((a,[k,d])=>k>=from&&k<=to?a+f(d):a,0);
 const planMonths=()=>{const mp=MP(),all=[...Object.keys(mp.rows),...Object.values(S.reports).length?Object.keys(S.reports).map(k=>k.slice(0,7)):[]].sort(),o=[];if(all.length)for(let m=all[0];m<=all[all.length-1]&&o.length<72;m=ymAdd(m,1))o.push(m);return o;};
 const MG=['CM','MM','EM'],WK=['MW','EW'];
+/* ===== 기계-5 기간별 투입현황 — 시작일 ~ 종료일을 골라 그 기간 합계 · 업체별 · 구간별(일/주/월 자동) ===== */
+function periodRange(){const ks=Object.keys(S.reports).sort(),last=ks[ks.length-1]||TODAY;let f=S.pdFrom||S.month+'-01',t=S.pdTo||(monthDays(S.month).slice(-1)[0]);if(f>t)[f,t]=[t,f];const pm0=Object.keys(MP().rows).sort()[0],first=[ks[0],S.cfg.start,pm0&&pm0+'-01'].filter(Boolean).sort()[0]||f;return[f,t,first,last];}
+function periodCtl(){const [f,t,first,last]=periodRange(),set=(a,b)=>{S.pdFrom=a;S.pdTo=b;renderPreviewOnly();};
+  const mon=d=>{const x=parse(d),w=(x.getDay()+6)%7;x.setDate(x.getDate()-w);return iso(x);},addD=(d,n)=>{const x=parse(d);x.setDate(x.getDate()+n);return iso(x);};
+  const P={'':'빠른 선택',w:'이번 주',m:'이번 달',pm:'지난 달',d30:'최근 30일',q:'최근 3개월',y:'올해',all:'전체 기간'};
+  const go=k=>{const ym=TODAY.slice(0,7),pm=ymAdd(ym,-1);({w:()=>set(mon(TODAY),addD(mon(TODAY),6)),m:()=>set(ym+'-01',monthDays(ym).slice(-1)[0]),pm:()=>set(pm+'-01',monthDays(pm).slice(-1)[0]),d30:()=>set(addD(TODAY,-29),TODAY),q:()=>set(ymAdd(ym,-2)+'-01',TODAY),y:()=>set(TODAY.slice(0,4)+'-01-01',TODAY),all:()=>set(first,last)})[k]?.();};
+  return h('span',{class:'pdctl'},h('input',{type:'date',value:f,'aria-label':'시작일',onchange:e=>e.target.value&&set(e.target.value,t)}),'~',h('input',{type:'date',value:t,'aria-label':'종료일',onchange:e=>e.target.value&&set(f,e.target.value)}),
+    h('select',{'aria-label':'기간 빠른 선택',style:'width:auto',onchange:e=>go(e.target.value)},...Object.entries(P).map(([v,x])=>h('option',{value:v,text:x}))));}
+function periodSheet(box){const [f,t]=periodRange(),mp=MP(),{order,plk}=coData(),n=days(f,t)+1,N=v=>h('td',{class:'num',text:v?fmt(v):'-'});
+  const p=h('div',{class:'paper'});p.append(docTitle('기계-5','기간별 투입현황',`${f} ~ ${t}`));
+  const unit=n<=31?'d':n<=140?'w':'m',mon=d=>{const x=parse(d),w=(x.getDay()+6)%7;x.setDate(x.getDate()-w);return iso(x);};
+  const keyOf=d=>unit==='d'?d:unit==='w'?mon(d):d.slice(0,7);
+  const lab=k=>{if(unit==='d')return`${k.slice(5)} (${DOW[parse(k).getDay()]})`;if(unit==='w'){const e=parse(k);e.setDate(e.getDate()+6);const a=k<f?f:k,b=iso(e)>t?t:iso(e);return`${a.slice(5).replace('-','/')} ~ ${b.slice(5).replace('-','/')}`;}return`${k.slice(0,4)}년 ${Number(k.slice(5))}월`;};
+  // 구간 키 (빈 구간도 표시)
+  const bk=[];for(let d=f;d<=t;){const k=keyOf(d);if(!bk.includes(k))bk.push(k);const x=parse(d);x.setDate(x.getDate()+1);d=iso(x);}
+  const B={},C=[],T={m:0,mw:0,ew:0},dayT={};for(const k of bk)B[k]={m:0,mw:0,ew:0,wc:{}};
+  for(const c of order){const r={name:c.name,m:0,mw:0,ew:0,dd:0};for(const [d,v] of Object.entries(c.days)){if(d<f||d>t)continue;const b=B[keyOf(d)];
+      for(const x of ['m','mw','ew']){r[x]+=v[x];T[x]+=v[x];b[x]+=v[x];}if(dTot(v))r.dd++;dayT[d]=(dayT[d]||0)+dTot(v);for(const [w,c2] of Object.entries(v.wc))b.wc[w]=(b.wc[w]||0)+c2;}
+    if(dTot(r))C.push(r);}
+  const wd=Object.keys(dayT).filter(d=>dayT[d]).sort(),tot=dTot(T),pk=wd.reduce((a,d)=>dayT[d]>(dayT[a]||0)?d:a,'');
+  // 계획: 월 계획을 기간에 든 날짜 비율만큼
+  let plan=0;const plB={};for(let m=f.slice(0,7);m<=t.slice(0,7);m=ymAdd(m,1)){const md=monthDays(m),pv=sumK(planMD(m),MKEYS);if(!pv)continue;const inD=md.filter(d=>d>=f&&d<=t);plan+=pv*inD.length/md.length;for(const d of inD){const k=keyOf(d);plB[k]=(plB[k]||0)+pv/md.length;}}
+  plan=Math.round(plan);const hasPl=plan>0;
+  p.append(h('div',{class:'m1info'},h('span',null,h('b',{text:'기간 '}),`${f} ~ ${t} (${n}일)`),h('span',null,h('b',{text:'출역일 '}),`${wd.length}일`),h('span',{text:'단위: 인·일'+(hasPl?' · 계획은 월 계획을 기간 날짜 비율로 나눈 값':'')})));
+  p.append(h('table',{class:'form kpi'},h('thead',null,h('tr',null,...['기간 투입','관리','작업 ('+mLabel('M')+')','작업 ('+mLabel('E')+')','출역일당 평균','최대 투입일',...(hasPl?['기간 계획','투입률']:[])].map(x=>h('th',{text:x})))),
+    h('tbody',null,h('tr',null,h('td',{text:fmt(tot)}),h('td',{text:fmt(T.m)}),h('td',{text:fmt(T.mw)}),h('td',{text:fmt(T.ew)}),h('td',{text:wd.length?(tot/wd.length).toFixed(1):'-'}),h('td',{text:pk?`${pk.slice(5)} · ${fmt(dayT[pk])}명`:'-'}),...(hasPl?[h('td',{text:fmt(plan)}),h('td',{class:rateCls(tot,plan),text:pctTxt(tot,plan)})]:[])))));
+  if(C.length){const t1=h('table',{class:'form sm'},h('thead',null,h('tr',null,...['업체','관리',mLabel('M'),mLabel('E'),'계','출역일수','출역일당 평균','비율'].map(x=>h('th',{text:x})))));
+    t1.append(h('tbody',null,...C.map(r=>h('tr',null,h('td',{text:r.name}),N(r.m),N(r.mw),N(r.ew),N(dTot(r)),N(r.dd),h('td',{class:'num',text:r.dd?(dTot(r)/r.dd).toFixed(1):'-'}),h('td',{class:'num',text:pctTxt(dTot(r),tot)}))),
+      ...(C.length>1?[h('tr',{class:'sum'},h('td',{text:'합계'}),N(T.m),N(T.mw),N(T.ew),N(tot),N(wd.length),h('td',{class:'num',text:wd.length?(tot/wd.length).toFixed(1):'-'}),h('td',{class:'num',text:tot?'100%':'-'}))]:[])));
+    p.append(h('div',{class:'m1h',text:'업체별 투입'}),t1);}
+  const U={d:'일별',w:'주별',m:'월별'}[unit],cols=['구간','관리',mLabel('M'),mLabel('E'),'계',...(hasPl?['계획','투입률']:[]),'주요 작업내용'];
+  const t2=h('table',{class:'form sm dly'},h('thead',null,h('tr',null,...cols.map(x=>h('th',{text:x})))));
+  t2.append(h('tbody',null,...bk.map(k=>{const b=B[k],w=unit==='d'?parse(k).getDay():-1,wk=topN(b.wc,3),pv=Math.round(plB[k]||0);
+      return h('tr',{class:w===0?'sun':w===6?'sat':''},h('td',{class:'c num',text:lab(k)}),N(b.m),N(b.mw),N(b.ew),N(dTot(b)),...(hasPl?[N(pv),h('td',{class:'num '+rateCls(dTot(b),pv),text:pctTxt(dTot(b),pv)})]:[]),h('td',{class:'wk',text:wk.join(' · ')+(Object.keys(b.wc).length>3?' 외':'')}));}),
+    h('tr',{class:'sum'},h('td',{text:'합계'}),N(T.m),N(T.mw),N(T.ew),N(tot),...(hasPl?[N(plan),h('td',{class:'num '+rateCls(tot,plan),text:pctTxt(tot,plan)})]:[]),h('td'))));
+  p.append(h('div',{class:'m1h',text:`${U} 투입 (기간 길이에 따라 31일 이하 일별 · 20주 이하 주별 · 그 이상 월별)`}));
+  if(bk.length>1){const lb=bk.map(k=>unit==='d'?k.slice(8):unit==='w'?k.slice(5).replace('-','/'):`${k.slice(2,4)}.${k.slice(5)}`),ser=[...(hasPl?[{color:SC.plan,vals:bk.map(k=>Math.round(plB[k]||0))}]:[]),{color:SC.act,vals:bk.map(k=>dTot(B[k]))}];
+    p.append(h('div',{class:'hsbox'},barSvg(lb,ser,640,200),lgdP([...(hasPl?[['계획',SC.plan]]:[]),['투입',SC.act]])));}
+  p.append(t2);
+  if(!tot)p.append(h('div',{class:'p-empty',text:'이 기간에 저장된 작업일보가 없습니다. 위에서 기간을 바꿔 보세요.'}));
+  box.append(h('div',{class:'paper-wrap'},p));}
 function summarySheets(box,ym,show){
   const mEnd=monthDays(ym).slice(-1)[0],m01=ym+'-01',mp=MP(),hasPlan=Object.keys(mp.rows).length>0,{order,plk}=coData(),months=planMonths();
   const allD=[...new Set(order.flatMap(c=>Object.keys(c.days)))].filter(k=>k<=mEnd).sort(),base=allD[allD.length-1]||'';
