@@ -126,7 +126,7 @@ MODULES.push({
         ks.length?h('div',{class:'row2'},h('button',{onclick:()=>{ks.forEach(k=>S.checked.add(k));refresh();}},'전체 선택'),h('button',{onclick:()=>{S.checked.clear();refresh();}},'선택 해제')):null,
         ks.length?list:h('div',{class:'empty',text:Object.keys(S.reports).length?'이 달에 저장된 작업일보가 없습니다.':'아직 저장된 기록이 없어요. 작업일보를 올리거나 [새로 작성] 후 "새 기록 저장"을 눌러 주세요.'}),
         ks.length?del:null,h('div',{class:'hint',text:'기록을 누르면 "직접 작성" 탭에서 내용을 고칠 수 있어요.'})));
-      p.append(planDocCard(),mplanCard());
+      p.append(...[coCleanCard(),planDocCard(),mplanCard()].filter(Boolean));
     }},
     {id:'direct',label:'직접 작성',render(p){p.append(subBar());
       if(!S.drafts.length){p.append(h('div',{class:'card'},h('h3',null,'작성 중인 작업일보 없음'),
@@ -511,6 +511,7 @@ async function readScanned(file,doc,progress){
   for(const P of pages)if(P.tpl)for(const r of P.rows){const n=hangul(r.name.text).replace(/[ /]/g,'');if(n)nf[n]=(nf[n]||0)+1;}
   // 업체명: 같은 묶음에서 가장 많이 읽힌 표기로 맞춤 (저장된 업체명 우선)
   const cf={};Object.values(S.reports).forEach(r=>(r.entries||[]).forEach(e=>{if(e.company)cf[e.company]=(cf[e.company]||0)+3;}));
+  for(const x of subs()){const n=normCoName(x.name);if(n)cf[n]=(cf[n]||0)+50;}
   for(const P of pages)if(P.tpl){P.co=hangul(P.company.text).replace(/[\s/]/g,'').replace(/^주식회사|주식회사$|^주\)?|\(?주$/g,'');if(P.co)cf[P.co]=(cf[P.co]||0)+1;}
   const topCo=Object.entries(cf).sort((a,b)=>b[1]-a[1])[0]?.[0]||'';
   // 비슷한 표기 중 가장 많이 나온 것으로 (자모 절반 이하 차이)
@@ -856,6 +857,31 @@ function subBar(){const L=subs(),cur=curSubId(),n=id=>Object.keys(S.repAll[id]||
   box.append(h('div',{class:'sbsts'},ok(n(cur)>0,`작업일보 ${n(cur)}일`),ok(!!pd,pd?'시공계획서 있음':'시공계획서 없음'),ok(mr.length>0,mr.length?`투입계획 ${mr.length}개월`:'투입계획 없음')),
     h('div',{class:'hint2',text:`아래 불러오기 · 시공계획서 · 투입계획 · 미리보기는 모두 「${curSub().name}」 것입니다. 위에서 업체를 바꾸면 전부 그 업체 것으로 바뀝니다.`}));
   return box;}
+/* 작업일보 속 업체명 정리: PDF에서 잘못 읽힌 업체명 고치기 · 다른 협력업체 자료로 옮기기 */
+function coCleanCard(){const id=curSubId(),sb=curSub(),R=S.repAll[id]||{},M={};
+  for(const [k,r] of Object.entries(R))for(const e of r.entries||[]){const c=(e.company||'').trim(),m=M[c]=M[c]||{n:0,d:new Set()};m.n+=eCnt(e);m.d.add(k);}
+  const ks=Object.keys(M).sort((a,b)=>M[b].n-M[a].n);if(!ks.length||(ks.length===1&&normCoName(ks[0])===normCoName(sb.name)))return null;
+  const others=subs().filter(x=>x.id!==id),near=c=>{if(!c)return null;let b=null,bd=1e9;for(const x of subs()){const d=jd(normCoName(c),normCoName(x.name));if(d<bd){bd=d;b=x;}}return b&&bd<=Math.ceil(jamo(normCoName(b.name)).length*.45)?b:null;};
+  const ul=h('ul',{class:'ccl'});
+  for(const c of ks){const m=M[c],nb=near(c),same=normCoName(c)===normCoName(sb.name);
+    const nm=h('input',{type:'text',value:nb&&nb.id===id&&!same?sb.name:c,maxLength:40,list:'ccL','aria-label':'바꿀 업체명',placeholder:'업체명'});
+    const ren=h('button',{onclick:async()=>{const v=nm.value.trim();if(v===c)return;await coRename(c,v);}},'이름 바꾸기');
+    const to=h('select',{'aria-label':'옮길 협력업체',style:'width:auto'},h('option',{value:'',text:'다른 업체로 옮기기…'}),...others.map(x=>h('option',{value:x.id,text:`→ ${x.name}`,selected:nb&&nb.id===x.id})));
+    const mv=h('button',{class:'ghost'},'옮기기');armed(mv,'옮기기','정말 옮길까요?',async()=>{if(!to.value){setStatus('옮길 협력업체를 고르세요.',3000);return;}await coMove(c,to.value);});
+    ul.append(h('li',{class:same?'ok':''},h('div',{class:'cch'},h('b',{text:c||'(업체 칸 비어 있음)'}),h('small',{text:`${fmt(m.n)}인·일 · ${m.d.size}일`}),
+        same?h('span',{class:'chip c-ok',text:'이 업체'}):nb&&nb.id!==id?h('span',{class:'chip c-warn',text:`${nb.name} 자료?`}):nb?h('span',{class:'chip c-info',text:`${sb.name} 오타?`}):null),
+      same?null:h('div',{class:'ccr'},nm,ren,others.length?to:null,others.length?mv:null)));}
+  return h('div',{class:'card'},h('h3',null,h('span',null,'작업일보 속 업체명'),h('span',{class:'chip c-mute',text:`${ks.length}가지`})),
+    h('div',{class:'hint',text:`「${sb.name}」 작업일보에 적힌 업체명입니다. PDF에서 잘못 읽힌 이름은 [이름 바꾸기]로 고치고, 다른 협력업체 인원이면 그 업체로 [옮기기] 하세요. 옮기면 그 업체 작업일보로 들어가고 여기서는 빠집니다.`}),
+    h('datalist',{id:'ccL'},...subs().map(x=>h('option',{value:x.name}))),ul);}
+async function coRename(from,to){const id=curSubId(),R=S.repAll[id];let n=0;
+  const ok=await save(async()=>{for(const [k,r] of Object.entries(R)){let ch=false;for(const e of r.entries||[])if((e.company||'').trim()===from){e.company=to;ch=true;}if(ch){r.entries=cleanEnts(r.entries);await Sec.writeJSON(repPath(id,k),r);n++;}}});
+  if(ok)setStatus(`${n}일 작업일보의 업체명을 「${to||'(비움)'}」(으)로 바꿨습니다.`,5000);refresh();}
+async function coMove(from,tid){const id=curSubId(),R=S.repAll[id],T=S.repAll[tid]=S.repAll[tid]||{},tn=(subs().find(x=>x.id===tid)||{}).name||'';let n=0;
+  const ok=await save(async()=>{for(const [k,r] of Object.entries(R)){const mv=(r.entries||[]).filter(e=>(e.company||'').trim()===from);if(!mv.length)continue;
+    const t=T[k]||{date:k,entries:[],files:[],file:''};t.entries=cleanEnts([...(t.entries||[]),...mv.map(e=>({...e,company:tn}))]);await Sec.writeJSON(repPath(tid,k),t);T[k]=t;
+    r.entries=(r.entries||[]).filter(e=>(e.company||'').trim()!==from);if(!r.entries.length&&!repFiles(r).length){await Sec.remove(repPath(id,k));delete R[k];}else await Sec.writeJSON(repPath(id,k),r);n++;}});
+  if(ok)setStatus(`${n}일 작업일보에서 「${from||'(비어 있음)'}」 인원을 ${tn}(으)로 옮겼습니다.`,6000);refresh();}
 /* 다른 협력업체의 자료로 잠시 바꿔서 계산 (동기 함수만) */
 function withSub(id,fn){const R=S.reports,C=S.cfg;if(id!==curSubId()){const sb=subs().find(x=>x.id===id)||{};S.cfg={...C,subCur:id,mplan:sb.mplan,planDoc:sb.planDoc};S.reports=S.repAll[id]||{};}
   try{return fn();}finally{S.reports=R;S.cfg=C;}}
