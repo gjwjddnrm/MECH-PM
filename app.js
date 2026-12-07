@@ -1021,8 +1021,7 @@ function alertCard(){const al=allPlanAlerts();if(!al.length)return null;const ba
 /* 홈 TO DO LIST — 이슈 목록(S.issues)을 할 일처럼: 바로 추가 · 체크로 완료 · 마감별 묶음 · 필터 */
 function todoCard(st){const F=S_HOME.todoF||'',dd=i=>dueInfo(i)?.d??null,re=()=>{const c=$('todoCard');if(c)c.replaceWith(todoCard(homeStats()));};
   const flt={'':['전체',()=>true],over:['기한 지남',i=>dd(i)!=null&&dd(i)<0],soon:['3일 내',i=>dd(i)!=null&&dd(i)>=0&&dd(i)<=3],bad:['긴급',i=>i.level==='bad'],none:['기한 없음',i=>!i.due]};
-  const open=st.open.filter(flt[F]?.[1]||flt[''][1]).sort((a,b)=>(a.level==='bad'?0:1)-(b.level==='bad'?0:1)||issSort(a,b));
-  const grp=[['기한 지남',i=>dd(i)!=null&&dd(i)<0],['오늘',i=>dd(i)===0],['7일 이내',i=>dd(i)>0&&dd(i)<=7],['그 이후',i=>dd(i)>7],['기한 없음',i=>dd(i)==null]];
+  const open=st.open.filter(flt[F]?.[1]||flt[''][1]).sort((a,b)=>issSort(a,b)||(a.level==='bad'?0:1)-(b.level==='bad'?0:1));
   const setDone=(id,v)=>updIssues(xs=>xs.map(x=>x.id===id?{...x,resolved:v,resolvedAt:v?TODAY:''}:x),v?'완료했습니다.':'다시 할 일로 되돌렸습니다.');
   const row=it=>{const di=dueInfo(it),[l,c]=LV[it.level]||LV.info,meet=String(it.src||'').startsWith('meet:');
     return h('li',{class:'td'+(it.resolved?' done':'')+(it.level==='bad'?' bad':'')+(!it.resolved&&di&&di.d<0?' over':'')},
@@ -1030,12 +1029,10 @@ function todoCard(st){const F=S_HOME.todoF||'',dd=i=>dueInfo(i)?.d??null,re=()=>
       h('span',{class:'tco',text:issLabel(issCo(it))}),
       h('a',{class:'ttx',href:'#issues',title:`${it.text||''}\n등록 ${it.date||'-'}`+(meet?' · 회의록':''),text:it.text||'(내용 없음)'}),
       it.level!=='warn'&&!it.resolved?h('span',{class:'chip '+c,text:l}):null,meet?h('span',{class:'tsrc',text:'회의록'}):null,
-      it.resolved?h('span',{class:'dt',text:'완료'}):di?h('span',{class:'chip '+di.c,text:di.t}):h('span',{class:'dt',text:'-'}));};
+      it.resolved?h('span',{class:'dt',text:'완료'}):di?h('span',{class:'chip '+di.c,text:di.t}):h('span',{class:'dt',text:'기한 없음'}));};
   const list=h('div',{class:'tdl'});
-  // 두 칸으로 나눠 담기 — 앞 절반은 왼쪽, 나머지는 오른쪽 (묶음이 갈라지면 오른쪽에 '계속' 머리)
-  const seq=grp.map(([g,f])=>[g,open.filter(f)]).filter(x=>x[1].length),half=Math.ceil(open.length/2),cols=[h('div',{class:'tdc'}),h('div',{class:'tdc'})];let k=0;
-  for(const [g,xs] of seq){let i=0;while(i<xs.length){const c=k<half?0:1,take=c===0?Math.min(xs.length-i,half-k):xs.length-i;
-    cols[c].append(h('div',{class:'tdg'+(g==='기한 지남'?' over':'')},h('b',{text:g+(i>0?' (계속)':'')}),h('small',{text:`${xs.length}`})),h('ul',null,...xs.slice(i,i+take).map(row)));i+=take;k+=take;}}
+  // 두 칸으로 나눠 담기 — 마감 순으로 앞 절반은 왼쪽, 나머지는 오른쪽
+  const half=Math.ceil(open.length/2),cols=[h('div',{class:'tdc'},h('ul',null,...open.slice(0,half).map(row))),h('div',{class:'tdc'},h('ul',null,...open.slice(half).map(row)))];
   if(open.length)list.append(h('div',{class:'tdcols'},...cols));
   if(!open.length)list.append(h('div',{class:'empty',text:F?'이 조건의 할 일이 없습니다.':'할 일이 없습니다. 위 칸에 적고 Enter 를 누르면 추가됩니다.'}));
   const doneT=S.issues.filter(i=>i.resolved&&i.resolvedAt===TODAY);
