@@ -659,13 +659,13 @@ MODULES.push({
       const shown=byDue?['*']:(S.issCo?[S.issCo]:cos);
       for(const co of shown){const its=S.issues.filter(i=>co==='*'?(!S.issCo||issCo(i)===S.issCo):issCo(i)===co).sort(issSort);if(!its.length)continue;const list=h('ul',{class:'recs'});
         for(const it of its){const [l,c]=LV[it.level]||LV.info;
-          const acts=h('div',{style:'display:flex;gap:2px'}),ck=h('label',{class:'ick',title:it.resolved?'체크를 풀면 미결로 되돌립니다':'체크하면 해결 처리'},h('input',{type:'checkbox',checked:!!it.resolved,'aria-label':'해결',onchange:e=>updIssues(xs=>xs.map(x=>x.id===it.id?{...x,resolved:e.target.checked,resolvedAt:e.target.checked?TODAY:''}:x),e.target.checked?'해결 처리했습니다.':'미결로 되돌렸습니다.')}),h('small',{text:'해결'}));
+          const acts=h('div',{style:'display:flex;gap:2px'}),ck=h('label',{class:'ick',title:it.resolved?'체크를 풀면 미결로 되돌립니다':'체크하면 해결 처리'},h('input',{type:'checkbox',checked:!!it.resolved,'aria-label':'해결',onchange:e=>updIssues(xs=>issDone(xs,it.id,e.target.checked),doneMsg(it,e.target.checked,'해결 처리했습니다.','미결로 되돌렸습니다.'))}),h('small',{text:'해결'}));
           if(S.issEdit===it.id){list.append(issEditForm(it));continue;}
           acts.append(h('button',{class:'ghost',title:'내용 · 업체 · 구분 · 날짜 고치기',onclick:()=>{S.issEdit=it.id;refresh();setTimeout(()=>$('ieT')?.focus(),0);}},'수정'));
           if(it.resolved){const b=h('button',{class:'ghost'},'삭제');armed(b,'삭제','삭제?',()=>updIssues(xs=>xs.filter(x=>x.id!==it.id)));acts.append(b);}
           const di=dueInfo(it),dueIn=h('input',{type:'date',class:'due',value:it.due||'','aria-label':'마감 기한',title:'마감 기한 바꾸기',onchange:e=>updIssues(xs=>xs.map(x=>x.id===it.id?{...x,due:e.target.value||''}:x),'마감 기한을 바꿨습니다.')});
           list.append(h('li',{class:'iss'+(it.resolved?' done':'')},ck,h('span',{class:'chip '+(it.resolved?'c-mute':c),text:it.resolved?'해결':l}),h('div',{class:'m',style:'cursor:default'},h('b',{style:it.resolved?'text-decoration:line-through;font-weight:500':'font-weight:500',text:(co==='*'?`[${issLabel(issCo(it))}] `:'')+it.text}),
-            h('div',{class:'imeta num'},h('span',{text:`발생 ${it.date||'-'}`+(it.resolved&&it.resolvedAt?` → ${it.resolvedAt} 해결`:'')}),h('label',null,'마감 ',it.resolved?(it.due||'-'):dueIn),di&&!it.resolved?h('span',{class:'chip '+di.c,text:di.t}):null)),acts));}
+            h('div',{class:'imeta num'},h('span',{text:`발생 ${it.date||'-'}`+(it.resolved&&it.resolvedAt?` → ${it.resolvedAt} 해결`:'')}),h('label',null,'마감 ',it.resolved?(it.due||'-'):dueIn),di&&!it.resolved?h('span',{class:'chip '+di.c,text:di.t}):null,it.rep?h('span',{class:'trep',text:'↻ '+repLabel(it)}):null)),acts));}
         p.append(h('div',{class:'card'},h('h3',null,h('span',null,co==='*'?(S.issCo?`${issLabel(S.issCo)} · 남은 기한 짧은 순`:'전체 · 남은 기한 짧은 순'):issLabel(co)),h('span',{class:'chip c-mute',text:`미결 ${its.filter(i=>!i.resolved).length} · 전체 ${its.length}`+(its.filter(i=>!i.resolved&&dueInfo(i)?.d<0).length?` · 기한 지남 ${its.filter(i=>!i.resolved&&dueInfo(i)?.d<0).length}`:'')})),list));}
       if(!S.issues.length)p.append(h('div',{class:'card'},h('div',{class:'empty',text:'등록된 이슈가 없습니다. [이슈 등록]으로 협력업체별 이슈를 적어 주세요.'})));}},
     {id:'new',label:'등록',render(p){const dl=h('datalist',{id:'issCoList'},...companyNames().map(c=>h('option',{value:c,text:keyLabel(c)})));
@@ -1065,19 +1065,30 @@ function issEditForm(it){const cos=[...new Set([...S.issues.map(i=>(i.company||'
   const co=h('input',{type:'text',id:'ieC',list:'ieCL',maxLength:60,value:it.company||'',placeholder:'비우면 공통','aria-label':'협력업체'}),
     lv=h('select',{id:'ieL','aria-label':'구분'},...Object.entries(LV).map(([k,[t]])=>h('option',{value:k,text:t,selected:(it.level||'info')===k}))),
     tx=h('textarea',{id:'ieT',rows:3,maxLength:1000,value:it.text||'','aria-label':'내용'}),
-    dt=h('input',{type:'date',id:'ieD',value:it.date||'','aria-label':'발생일'}),du=h('input',{type:'date',id:'ieDue',value:it.due||'','aria-label':'마감 기한'}),msg=h('span',{class:'hint2'});
+    dt=h('input',{type:'date',id:'ieD',value:it.date||'','aria-label':'발생일'}),du=h('input',{type:'date',id:'ieDue',value:it.due||'','aria-label':'마감 기한'}),msg=h('span',{class:'hint2'}),
+    rp=h('select',{id:'ieR','aria-label':'반복'},h('option',{value:'',text:'없음',selected:!it.rep}),h('option',{value:'M',text:'매달 (마감일 날짜)',selected:it.rep==='M'}));
   const done=()=>{S.issEdit='';refresh();};
   const sv=async()=>{const t=tx.value.trim();if(!t){msg.textContent='내용을 적어 주세요.';tx.focus();return;}
-    S.issEdit='';await updIssues(xs=>xs.map(x=>x.id===it.id?{...x,company:co.value.trim().slice(0,60),level:lv.value,text:t,date:dt.value||x.date,due:du.value||''}:x),'이슈를 고쳤습니다.');};
+    if(rp.value&&!du.value){msg.textContent='매달 반복은 마감 기한이 있어야 합니다.';du.focus();return;}
+    S.issEdit='';await updIssues(xs=>xs.map(x=>{if(x.id!==it.id)return x;const y={...x,company:co.value.trim().slice(0,60),level:lv.value,text:t,date:dt.value||x.date,due:du.value||''};if(rp.value==='M'){y.rep='M';y.repDay=+y.due.slice(8);}else{delete y.rep;delete y.repDay;}return y;}),'이슈를 고쳤습니다.');};
   const del=h('button',{type:'button',class:'ghost'},'삭제');armed(del,'삭제','정말 삭제?',()=>{S.issEdit='';updIssues(xs=>xs.filter(x=>x.id!==it.id),'이슈를 삭제했습니다.');});
   tx.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();sv();}else if(e.key==='Escape')done();});
-  return h('li',{class:'iedit'},h('div',{class:'ieg'},h('label',null,'협력업체',co,h('datalist',{id:'ieCL'},...cos.map(v=>h('option',{value:v})))),h('label',null,'구분',lv),h('label',null,'발생일',dt),h('label',null,'마감 기한',du)),
+  return h('li',{class:'iedit'},h('div',{class:'ieg'},h('label',null,'협력업체',co,h('datalist',{id:'ieCL'},...cos.map(v=>h('option',{value:v})))),h('label',null,'구분',lv),h('label',null,'발생일',dt),h('label',null,'마감 기한',du),h('label',null,'반복',rp)),
     h('label',null,'내용',tx),h('div',{class:'iebt'},del,msg,h('span',{style:'flex:1'}),h('button',{type:'button',onclick:done},'취소'),h('button',{type:'button',class:'primary',onclick:sv},'저장')));}
 function dueInfo(it){if(!it.due)return null;if(it.resolved)return{t:'마감 '+md(it.due),c:'c-mute',d:null};const d=days(TODAY,it.due);
   return{d,t:d>0?`D-${d}`:d===0?'오늘 마감':`${-d}일 지남`,c:d<0?'c-bad':d<=3?'c-warn':'c-info'};}
 const issSort=(a,b)=>(a.resolved-b.resolved)||((a.due||'9999')).localeCompare(b.due||'9999')||(b.date||'').localeCompare(a.date||'');
 /* 이슈의 협력업체 — 비어 있으면 '공통' */
 const issCo=i=>(i.company||'').trim()||'공통';
+/* 매달 반복 할 일: 완료하면 다음 달 같은 날(그 달에 없으면 말일)로 새 할 일이 생기고, 체크를 풀면 그 새 할 일은 다시 지움 */
+const repNext=(due,day)=>{const [y,m]=due.split('-').map(Number),t=new Date(y,m,1),n=new Date(t.getFullYear(),t.getMonth()+1,0).getDate();return `${t.getFullYear()}-${pad(t.getMonth()+1)}-${pad(Math.min(day||+due.slice(8),n))}`;};
+const repLabel=it=>it.rep==='M'?`매달 ${it.repDay||+String(it.due||'').slice(8)||''}일`:'';
+function issDone(xs,id,v){const it=xs.find(x=>x.id===id);if(!it)return xs;let out=xs.map(x=>x.id===id?{...x,resolved:v,resolvedAt:v?TODAY:''}:x);
+  if(it.rep==='M'&&it.due){
+    if(v&&!it.nextId){const nx={...it,id:uid(),date:TODAY,due:repNext(it.due,it.repDay),resolved:false,resolvedAt:'',nextId:''};out=out.map(x=>x.id===id?{...x,nextId:nx.id}:x);out.push(nx);}
+    if(!v&&it.nextId){out=out.filter(x=>!(x.id===it.nextId&&!x.resolved)).map(x=>x.id===id?{...x,nextId:''}:x);}}
+  return out;}
+const doneMsg=(it,v,a,b)=>v?(it.rep==='M'&&it.due&&!it.nextId?`${a} 다음 달 ${md(repNext(it.due,it.repDay))} 할 일을 만들었습니다.`:a):b;
 const issLabel=c=>c==='공통'?'공통':keyLabel(c);
 function issueCos(){const s=new Set(S.issues.map(issCo));const known=companyNames().filter(c=>s.has(c)&&c!=='공통');return [...known,...[...s].filter(c=>c!=='공통'&&!known.includes(c)).sort((a,b)=>a.localeCompare(b,'ko')),...(s.has('공통')?['공통']:[])];}
 
@@ -1147,15 +1158,15 @@ function alertCard(){const al=allPlanAlerts();if(!al.length)return null;const ba
     h('div',{class:'alerts'},...al.map(a=>h('div',null,h('span',{class:'chip '+(a.level==='bad'?'c-bad':'c-warn'),text:a.level==='bad'?'초과':'주의'}),h('span',{text:a.text})))));}
 /* 홈 TO DO LIST — 이슈 목록(S.issues)을 할 일처럼: 바로 추가 · 체크로 완료 · 마감별 묶음 · 필터 */
 function todoCard(st){const F=S_HOME.todoF||'',dd=i=>dueInfo(i)?.d??null,re=()=>{const c=$('todoCard');if(c)c.replaceWith(todoCard(homeStats()));};
-  const flt={'':['전체',()=>true],over:['기한 지남',i=>dd(i)!=null&&dd(i)<0],soon:['3일 내',i=>dd(i)!=null&&dd(i)>=0&&dd(i)<=3],bad:['긴급',i=>i.level==='bad'],none:['기한 없음',i=>!i.due]};
+  const flt={'':['전체',()=>true],over:['기한 지남',i=>dd(i)!=null&&dd(i)<0],soon:['3일 내',i=>dd(i)!=null&&dd(i)>=0&&dd(i)<=3],bad:['긴급',i=>i.level==='bad'],none:['기한 없음',i=>!i.due],rep:['매달',i=>i.rep==='M']};
   const open=st.open.filter(flt[F]?.[1]||flt[''][1]).sort((a,b)=>issSort(a,b)||(a.level==='bad'?0:1)-(b.level==='bad'?0:1));
-  const setDone=(id,v)=>updIssues(xs=>xs.map(x=>x.id===id?{...x,resolved:v,resolvedAt:v?TODAY:''}:x),v?'완료했습니다.':'다시 할 일로 되돌렸습니다.');
+  const setDone=(id,v)=>{const it=S.issues.find(x=>x.id===id);updIssues(xs=>issDone(xs,id,v),doneMsg(it||{},v,'완료했습니다.','다시 할 일로 되돌렸습니다.'));};
   const row=(it,grouped)=>{const di=dueInfo(it),[l,c]=LV[it.level]||LV.info,meet=String(it.src||'').startsWith('meet:');
     return h('li',{class:'td'+(it.resolved?' done':'')+(it.level==='bad'?' bad':'')+(!it.resolved&&di&&di.d<0?' over':'')},
       h('input',{type:'checkbox',checked:!!it.resolved,'aria-label':'완료',title:it.resolved?'체크를 풀면 다시 할 일로':'체크하면 완료',onchange:e=>setDone(it.id,e.target.checked)}),
       grouped?null:h('span',{class:'tco',text:issLabel(issCo(it))}),
       h('a',{class:'ttx',href:'#issues',title:`${it.text||''}\n등록 ${it.date||'-'}`+(meet?' · 회의록':''),text:it.text||'(내용 없음)'}),
-      it.level!=='warn'&&!it.resolved?h('span',{class:'chip '+c,text:l}):null,meet?h('span',{class:'tsrc',text:'회의록'}):null,
+      it.level!=='warn'&&!it.resolved?h('span',{class:'chip '+c,text:l}):null,meet?h('span',{class:'tsrc',text:'회의록'}):null,it.rep?h('span',{class:'trep',title:'매달 반복 — 완료하면 다음 달 할 일이 생깁니다',text:'↻ '+repLabel(it)}):null,
       it.resolved?h('span',{class:'dt',text:'완료'}):di?h('span',{class:'chip '+di.c,text:di.t}):h('span',{class:'dt',text:'기한 없음'}));};
   const list=h('div',{class:'tdl'});
   // 업체 · 공종별로 묶어서(묶음 안은 마감 순) 왼쪽 · 오른쪽 두 칸에 줄 수가 비슷하게 나눠 담기
@@ -1174,11 +1185,13 @@ function todoCard(st){const F=S_HOME.todoF||'',dd=i=>dueInfo(i)?.d??null,re=()=>
     tx=h('input',{type:'text',id:'tdTx',placeholder:'할 일 입력 후 Enter  (예: 소방 시공계획서 제출)',maxLength:200,'aria-label':'할 일'}),
     du=h('input',{type:'date',id:'tdDu','aria-label':'마감일',title:'마감일 (비워도 됨)'}),
     ur=h('label',{class:'tdur',title:'긴급'},h('input',{type:'checkbox',id:'tdUr'}),'긴급');
+  const rp=h('label',{class:'tdur rp',title:'매달 반복 — 마감일의 날짜(예: 25일)마다. 완료하면 다음 달 할 일이 자동으로 생깁니다'},h('input',{type:'checkbox',id:'tdRp'}),'매달');
   const add=async()=>{let t=tx.value.trim(),c=co.value.trim();if(!t){tx.focus();return;}S_HOME.todoCo=c;const m=t.match(/^\[([^\]]{1,20})\]\s*(.+)$/);if(m&&!c){c=m[1].trim();t=m[2].trim();}
-    const it={id:uid(),company:c,text:t,level:ur.querySelector('input').checked?'bad':'warn',date:TODAY,due:du.value||'',resolved:false,resolvedAt:''};
+    const rep=rp.querySelector('input').checked,due=du.value||(rep?TODAY:'');
+    const it={id:uid(),company:c,text:t,level:ur.querySelector('input').checked?'bad':'warn',date:TODAY,due,resolved:false,resolvedAt:'',...(rep?{rep:'M',repDay:+due.slice(8)}:{})};
     await updIssues(xs=>[...xs,it],'할 일을 추가했습니다.');setTimeout(()=>$('tdTx')?.focus(),0);};
   tx.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();add();}});
-  const form=h('div',{class:'tdadd'},co,h('datalist',{id:'tdCoL'},...cos.map(v=>h('option',{value:v}))),tx,du,ur,h('button',{class:'primary',onclick:add},'추가'));
+  const form=h('div',{class:'tdadd'},co,h('datalist',{id:'tdCoL'},...cos.map(v=>h('option',{value:v}))),tx,du,ur,rp,h('button',{class:'primary',onclick:add},'추가'));
   const chips=h('div',{class:'tdf'},...Object.entries(flt).map(([k,[t,f]])=>{const n=st.open.filter(f).length;return h('button',{class:'tfc'+(F===k?' on':'')+(k==='over'&&n?' red':''),onclick:()=>{S_HOME.todoF=F===k?'':k;re();}},`${t} ${n}`);}));
   return h('div',{class:'hcard hiss',id:'todoCard'},h('div',{class:'hh'},h('h3',null,'TO DO LIST ',h('small',{class:'unit',text:`남은 ${st.open.length}건`})),h('a',{class:'more',href:'#issues'},'전체 관리 +')),form,chips,list);}
 function homeStats(){
