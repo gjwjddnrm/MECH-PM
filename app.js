@@ -214,9 +214,6 @@ function colorIdx(key){const all=orderKeys([...procList().map(pKey),...companyNa
 /* 월별 실제 투입: {key:{sum, byDay:{date:n}}} */
 function monthActual(ym){const o={};for(const [id,rs] of Object.entries(S.repAll)){const sn=id===SUB0?'':(subs().find(x=>x.id===id)?.name||'').trim();for(const [k,r] of Object.entries(rs))if(k.startsWith(ym))for(const e of dayEnts(r)){const c=sn||coOf(e),n=eCnt(e);const x=o[c]=o[c]||{sum:0,byDay:{}};x.sum+=n;x.byDay[k]=(x.byDay[k]||0)+n;}}return o;}
 /* 계획 대비 경고 — bad: 이미 초과, warn: 이 속도면 초과 예상 / 하루 인원 초과 */
-function allPlanAlerts(){const cur=TODAY.slice(0,7),out=planAlerts(cur);
-  const ms=[...new Set(procList().flatMap(p=>Object.keys(p.monthly||{})))].filter(m=>m<cur).sort().reverse();
-  for(const m of ms)out.push(...planAlerts(m).filter(a=>a.level==='bad'));return out;}
 function planAlerts(ym){ym=ym||TODAY.slice(0,7);const act=monthActual(ym),out=[];const [y,m]=ym.split('-').map(Number),dim=new Date(y,m,0).getDate();
   for(const key of orderKeys([...Object.keys(act),...procList().map(pKey)])){const pl=planMonth(key,ym);if(!pl)continue;const a=act[key]?.sum||0,lb=keyLabel(key);
     if(a>pl){out.push({level:'bad',key,ym,text:`${lb} ${y}년 ${m}월 투입 ${fmt(a)}명 — 계획 ${fmt(pl)}명 초과 (+${fmt(a-pl)})`});continue;}
@@ -981,11 +978,25 @@ function homeSummaryCard(){const ym=TODAY.slice(0,7),L=subs();
   if(!R.some(r=>r.has))return null;const T=R.reduce((a,r)=>{for(const k of ['tdA','mA','mP','cA','cP','tot'])a[k]+=r[k];return a;},{tdA:0,mA:0,mP:0,cA:0,cP:0,tot:0});
   const row=(lb,a,p)=>{const r=p?a/p:0;return h('div',{class:'hsr'+(p&&a>p?' over':'')},h('span',{class:'l',text:lb}),h('span',{class:'v num',text:p?`${fmt(a)} / ${fmt(p)}`:fmt(a)}),
     h('span',{class:'bar2'},h('i',{style:`width:${Math.min(100,r*100).toFixed(1)}%`})),h('b',{class:'num',text:p?pctTxt(a,p):'-'}));};
-  const multi=R.filter(r=>r.has).length>1;
-  return h('div',{class:'hcard hsum'},h('div',{class:'hh'},h('h3',null,'투입인원 현황 ',h('small',{class:'unit',text:multi?`인·일 · 협력업체 ${R.filter(r=>r.has).length}곳 합계`:'인·일'})),h('a',{class:'more',href:'#manpower'},'자세히 +')),
+  const multi=R.filter(r=>r.has).length>1,el=Number(TODAY.slice(8)),dim=monthDays(ym).length,mo=+ym.slice(5);
+  // 누계 기준 경보: 누계 투입 > 누계 계획 = 초과, 이 속도로 이달 말 누계가 계획을 넘거나 95% 이상 = 주의
+  for(const r of R){r.lv='';if(!r.cP)continue;const pj=Math.round(r.cA-r.mA+(el>=5?r.mA/el*dim:r.mA));
+    if(r.cA>r.cP){r.lv='bad';r.msg=`누계 ${fmt(r.cA)}명 — 누계 계획 ${fmt(r.cP)}명보다 ${fmt(r.cA-r.cP)}명 초과 (${pctTxt(r.cA,r.cP)})`;}
+    else if(el>=5&&pj>r.cP){r.lv='warn';r.msg=`이 속도면 ${mo}월 말 누계 약 ${fmt(pj)}명 — 누계 계획 ${fmt(r.cP)}명 초과 예상`;}
+    else if(r.cA>=r.cP*.95){r.lv='warn';r.msg=`누계 ${pctTxt(r.cA,r.cP)} — 누계 계획 ${fmt(r.cP)}명에 거의 닿음`;}}
+  const lvAll=R.some(r=>r.lv==='bad')?'bad':R.some(r=>r.lv==='warn')?'warn':'';
+  // 업체별 누계 그래프: 파랑 = 계획 안, 빨강 = 계획 넘은 부분, 세로선 = 누계 계획
+  const coRow=r=>{const sc=Math.max(r.cP,r.cA)*1.05||1,pw=r.cP/sc*100,aw=r.cA/sc*100;
+    return h('div',{class:'cqr'+(r.lv?' '+r.lv:'')},h('b',{class:'cqn',text:r.x.name}),
+      h('span',{class:'cqb',title:r.cP?`누계 ${fmt(r.cA)} / 계획 ${fmt(r.cP)}`:'계획 없음'},h('i',{class:'in',style:`width:${Math.min(aw,r.cP?pw:aw).toFixed(1)}%`}),r.cP&&aw>pw?h('i',{class:'ov',style:`left:${pw.toFixed(1)}%;width:${(aw-pw).toFixed(1)}%`}):null,r.cP?h('i',{class:'pl',style:`left:${pw.toFixed(1)}%`}):null),
+      h('span',{class:'num cqv',text:r.cP?`${fmt(r.cA)} / ${fmt(r.cP)} · ${pctTxt(r.cA,r.cP)}`:`${fmt(r.cA)} · 계획 없음`}),
+      r.lv?h('span',{class:'chip '+(r.lv==='bad'?'c-bad':'c-warn'),text:r.lv==='bad'?'초과':'주의'}):h('span'));};
+  const al=R.filter(r=>r.lv);
+  return h('div',{class:'hcard hsum'+(lvAll==='bad'?' badbox':lvAll==='warn'?' wbd':'')},h('div',{class:'hh'},h('h3',null,'투입인원 현황 ',h('small',{class:'unit',text:multi?`인·일 · 협력업체 ${R.filter(r=>r.has).length}곳 합계`:'인·일'})),h('a',{class:'more',href:'#manpower'},'자세히 +')),
     h('div',{class:'hsg'},h('div',{class:'hst1'},h('small',{text:base?`금일 투입 (${base.slice(5).replace('-','/')})`:'금일 투입'}),h('b',{class:'num',text:fmt(T.tdA)}),h('small',{text:'명'})),
       h('div',{class:'hsrs'},row('당월',T.mA,T.mP),row('누계',T.cA,T.cP),row('전체 계획',T.cA,T.tot))),
-    multi?h('div',{class:'hsco'},...R.filter(r=>r.has).map(r=>h('span',null,h('b',{text:r.x.name}),` 금일 ${fmt(r.tdA)} · 당월 ${fmt(r.mA)}${r.mP?` / ${fmt(r.mP)}`:''} · 누계 ${fmt(r.cA)}`))):null,
+    multi?h('div',{class:'cq'},h('div',{class:'cqh',text:'협력업체별 누계 (계획 대비)'}),...R.filter(r=>r.has).map(coRow)):null,
+    al.length?h('div',{class:'alerts'},...al.map(r=>h('div',null,h('span',{class:'chip '+(r.lv==='bad'?'c-bad':'c-warn'),text:r.lv==='bad'?'초과':'주의'}),h('span',{text:`${r.x.name} ${r.msg}`})))):null,
     R.some(r=>r.pl)?null:h('div',{class:'hint2',text:'계획을 넣으면 투입률이 나옵니다 (작업일보 → 기록 · 불러오기).'}));}
 /* 시공계획서 PDF — 저장 폴더에 암호화 보관, 인원 투입 계획 쪽을 보며 계획 수량 입력 / 글자로 된 표면 자동으로 읽기 */
 const PD={doc:null,pdf:null,page:0};
@@ -1290,9 +1301,6 @@ function donutChart(){const tot=coTotals(),keys=orderKeys(Object.keys(tot).filte
   const ul=h('ul',null,...keys.map(c=>{const tp=planTotal(c);return h('li',null,h('i',{style:`background:var(--s${colorIdx(c)})`}),h('span',{text:keyLabel(c)}),h('b',{text:`${fmt(tot[c])}명`}),
     h('small',{text:`비율 ${Math.round(tot[c]/sum*1000)/10}%`+(tp?` · 투입률 ${Math.round(tot[c]/tp*1000)/10}% (${fmt(tot[c])}/${fmt(tp)})`:' · 총 예상 미입력')}));}));
   return h('div',{class:'dn'},g,ul);}
-function alertCard(){const al=allPlanAlerts();if(!al.length)return null;const bad=al.some(a=>a.level==='bad');
-  return h('div',{class:'hcard '+(bad?'badbox':'warnbox')},h('div',{class:'hh'},h('h3',null,bad?'⚠ 투입 인원 계획 초과':'⚠ 투입 인원 주의'),h('a',{class:'more',href:'#manpower'},'기계-1 보기')),
-    h('div',{class:'alerts'},...al.map(a=>h('div',null,h('span',{class:'chip '+(a.level==='bad'?'c-bad':'c-warn'),text:a.level==='bad'?'초과':'주의'}),h('span',{text:a.text})))));}
 /* 홈 TO DO LIST — 이슈 목록(S.issues)을 할 일처럼: 바로 추가 · 체크로 완료 · 마감별 묶음 · 필터 */
 function todoCard(st){const F=S_HOME.todoF||'',dd=i=>dueInfo(i)?.d??null,re=()=>{const c=$('todoCard');if(c)c.replaceWith(todoCard(homeStats()));};
   const flt={'':['전체',()=>true],over:['기한 지남',i=>dd(i)!=null&&dd(i)<0],soon:['3일 내',i=>dd(i)!=null&&dd(i)>=0&&dd(i)<=3],bad:['긴급',i=>i.level==='bad'],none:['기한 없음',i=>!i.due],rep:['매달',i=>i.rep==='M']};
@@ -1453,7 +1461,7 @@ MODULES.push({
       h('div',{class:'hbanner'},h('div',null,h('small',null,'오늘의 현장'),h('h2',{text:S.cfg.site||'현장명을 입력해 주세요'}),
           h('p',{text:st.last?`마지막 작업일보 ${st.last} · 이번 달 출력 ${fmt(monthTotal)}명`:'아직 저장된 작업일보가 없습니다. 작업일보 PDF를 올려 시작하세요.'})),
         ),
-      alertCard(),homeSummaryCard(),
+      homeSummaryCard(),
       todo);
     // 오른쪽: 바로가기 + 업무 메뉴
     const lk=h('div',{class:'tiles'},...links().map(l=>{const t=tile(l.icon||'i-link',l.name,l.color||LINK_COLORS[0],()=>openLink(l),safeUrl(l.url)?null:h('em',{class:'need',text:'주소 입력'}));
