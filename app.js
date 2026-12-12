@@ -859,13 +859,13 @@ function summarySheets(box,ym,show){
     const lb=months.map(m=>`${m.slice(2,4)}.${m.slice(5)}`),ks3=dly()?[MKEYS]:oneD()?[['CM','MM','EM'],['MW','EW']]:[['MM','MW'],['EM','EW'],['CM']],dates=Object.keys(D).filter(k=>k<=mEnd).sort();
     const g=(t,el,lg)=>h('div',{class:'hsbox'},h('div',{class:'hst',text:t}),el,lg);
     // 소방(기계 · 전기 나눔)만 벤다이어그램, 한 공종 업체는 당월 일별 관리 · 작업 인원
-    const vn=oneD()?daySvg(monthDays(ym),D,400,230)
+    const vn=oneD()?dayCal(ym,D)
       :(()=>{const v=vennSvg(vennCount(dates),1.9);v.setAttribute('width',330);v.setAttribute('height',268);return v;})();
     p.append(h('div',{class:'m1h',text:'그래프'}),h('div',{class:'grf'},
       g(dly()?'누계 계획 vs 투입':oneD()?'관리 · 작업 누계 계획 vs 투입':'공정별 누계 계획 vs 투입',barSvg(dly()?['전체']:oneD()?['관리','작업']:['M','E','C'].map(mLabel),[{color:SC.plan,vals:ks3.map(k=>sumK(plCum,k))},{color:SC.act,vals:ks3.map(k=>sumK(acCum,k))}],400,230),lgdP([['누계 계획',SC.plan],['누계 투입',SC.act]])),
       g('월별 계획 vs 투입',barSvg(lb,[{color:SC.plan,vals:cpl},{color:SC.act,vals:cpA}],400,230,1,lb.length>12),lgdP([['계획',SC.plan],['투입',SC.act]])),
       g('누계 계획 vs 누계 투입',lineSvg(lb,[{color:SC.plan,vals:cumP,dash:'5 3'},{color:SC.act,vals:cumA}],400,230),lgdP([['누계 계획',SC.plan,true],['누계 투입',SC.act]])),
-      oneD()?g(`당월 일별 투입 인원 (${+ym.slice(5)}월)`,vn,lgdP([['관리',SC.mgr],['작업',SC.act]])):g('출역일 벤다이어그램',vn,null)));
+      oneD()?g(`${+ym.slice(5)}월 출역 달력 (명)`,vn,null):g('출역일 벤다이어그램',vn,null)));
     p.append(h('div',{class:'p-note',text:'※ 단위 인·일: 1명이 하루 나오면 1 (계획 = 그달 인원 × 근무일). 투입률이 100%를 넘어 계획을 초과하면 빨강. 관리/작업, 기계/전기 구분은 직종 글자로 자동 분류 (소장·대리인·공무 → 관리, 전기·전공 → 전기).'}));
     box.append(h('div',{class:'paper-wrap'},p));}
   // ---- 기계-2 업체별 일별 투입현황
@@ -901,15 +901,12 @@ function summarySheets(box,ym,show){
       p.append(h('div',{class:'s3grid'},h('div',null,t1,h('div',{class:'hint2',text:'● 출역일 · 날짜에 마우스를 올리면 작업내용'})),h('div',{class:'pcals'},...ms.map(cal))));}
     box.append(h('div',{class:'paper-wrap'},p));}
 }
-/* 당월 일별 관리 · 작업 인원 (하루 = 막대 1개, 관리 아래 · 작업 위로 쌓음, 일요일 빨강 글자) */
-function daySvg(ds,D,W,H){const L=30,R=8,T=16,B=24,ph=H-T-B,tot=k=>(D[k]?.m||0)+(D[k]?.mw||0)+(D[k]?.ew||0),vmax=Math.max(4,...ds.map(tot)),step=[1,2,5,10,20,50,100].find(s=>vmax/s<=5)||Math.ceil(vmax/5),ymax=Math.ceil(vmax/step)*step,y=v=>T+ph-v/ymax*ph;
-  const g=sv('svg',{class:'pchart',viewBox:`0 0 ${W} ${H}`,width:W,height:H}),slot=(W-L-R)/ds.length,bw=Math.max(3,slot*.72);
-  for(let v=0;v<=ymax;v+=step)g.append(sv('line',{x1:L,x2:W-R,y1:y(v),y2:y(v),stroke:v?'#e3e6ee':'#8a93a6','stroke-width':1}),sv('text',{x:L-4,y:y(v)+3.5,'text-anchor':'end','font-size':9,fill:'#5d6678'},fmt(v)));
-  ds.forEach((k,i)=>{const x=L+i*slot+(slot-bw)/2,m=D[k]?.m||0,w=(D[k]?.mw||0)+(D[k]?.ew||0),dw=parse(k).getDay();
-    if(m)g.append(sv('rect',{x,y:y(m),width:bw,height:y(0)-y(m),fill:SC.mgr},sv('title',null,`${k} 관리 ${m}명`)));
-    if(w)g.append(sv('rect',{x,y:y(m+w),width:bw,height:y(m)-y(m+w),fill:SC.act},sv('title',null,`${k} 작업 ${w}명`)));
-    const d=+k.slice(8);if(d===1||d%5===0)g.append(sv('text',{x:x+bw/2,y:H-B+12,'text-anchor':'middle','font-size':9,fill:dw===0?'#d33':'#1b2233'},String(d)));});
-  return g;}
+/* 당월 출역 달력: 날짜마다 총인원 + 관리 · 작업 (한 공종 업체용) */
+function dayCal(ym,D){const [y,mo]=ym.split('-').map(Number),n=new Date(y,mo,0).getDate(),st=new Date(y,mo-1,1).getDay(),cells=[];let T=0,ON=0;
+  for(const w of '일월화수목금토')cells.push(h('i',{class:'dch'+(w==='일'?' sun':w==='토'?' sat':''),text:w}));for(let i=0;i<st;i++)cells.push(h('i'));
+  for(let d=1;d<=n;d++){const k=`${ym}-${String(d).padStart(2,'0')}`,f=D[k],m=f?.m||0,w=(f?.mw||0)+(f?.ew||0),t=m+w,dw=(st+d-1)%7;T+=t;if(t)ON++;
+    cells.push(h('i',{class:'dcd'+(t?' on':'')+(dw===0?' sun':dw===6?' sat':'')+(k===TODAY?' td':''),title:t?`${k} 관리 ${m}명 · 작업 ${w}명`:''},h('em',{text:String(d)}),t?h('b',{text:String(t)}):null,t?h('small',{text:w?`관${m}·작${w}`:`관${m}`}):null));}
+  return h('div',{class:'dcal'},h('div',{class:'dcg'},...cells),h('div',{class:'dcs',text:`출역 ${ON}일 · 연인원 ${fmt(T)}명 · 하루 평균 ${ON?(T/ON).toFixed(1):0}명`}));}
 function vennSvg(R,fs=1){const nM=R.m+R.mk+R.me+R.mke,nK=R.k+R.mk+R.ke+R.mke,nE=R.e+R.me+R.ke+R.mke;
   const W=640,Hh=520,g=sv('svg',{class:'pchart venn',viewBox:`0 0 ${W} ${Hh}`,width:W,height:Hh,role:'img','aria-label':'출역일 벤다이어그램'});
   const C=[[250,200,SC.mgr],[390,200,SC.act],[320,320,SC.elec]],r=150;
