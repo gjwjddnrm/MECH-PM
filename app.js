@@ -1463,12 +1463,10 @@ MODULES.push({
         ),
       homeSummaryCard(),
       todo);
-    // 오른쪽: 바로가기 + 업무 메뉴
+    // 오른쪽: 바로가기 · 날씨 (업무 메뉴는 왼쪽 메뉴와 겹쳐 뺌)
     const lk=h('div',{class:'tiles'},...links().map(l=>{const t=tile(l.icon||'i-link',l.name,l.color||LINK_COLORS[0],()=>openLink(l),safeUrl(l.url)?null:h('em',{class:'need',text:'주소 입력'}));
         t.title=safeUrl(l.url)||'눌러서 주소를 입력하세요';t.oncontextmenu=e=>{e.preventDefault();editLink(l);};return t;}),
       tile('i-plus','추가','#9aa6c4',()=>editLink(null)));
-    const mods=h('div',{class:'tiles'},...MODULES.filter(m=>m.id!=='home').map(m=>tile(m.icon,m.label,'#0b1f86',()=>{location.hash='#'+m.id;})),
-      ...PLANNED.map(p=>{const t=tile('i-doc',p.label,'#b9bfcb',()=>{});t.disabled=true;t.title='준비 중';return t;}));
     const right=h('aside',{class:'hcol hright'},
       h('div',{class:'hcard'},h('div',{class:'hh'},h('h3',null,'바로가기'),h('button',{class:'ghost',onclick:()=>{S_HOME.edit=!S_HOME.edit;refresh();}},S_HOME.edit?'완료':'편집')),
         S_HOME.edit?h('ul',{class:'hlist edit'},...links().map((l,i,a)=>h('li',null,h('span',{class:'tx',text:l.name}),
@@ -1476,7 +1474,7 @@ MODULES.push({
           h('button',{class:'ghost','aria-label':'아래로',disabled:i===a.length-1,onclick:()=>{const b=[...a];[b[i+1],b[i]]=[b[i],b[i+1]];saveLinks(b);}},'▼'),
           h('button',{class:'ghost',onclick:()=>editLink(l)},'수정')))):lk,
         h('p',{class:'mc-note',text:'버튼을 누르면 새 창으로 열립니다. 고치려면 [편집] 또는 버튼을 오른쪽 클릭하세요.'})),
-      h('div',{class:'hcard'},h('div',{class:'hh'},h('h3',null,'업무 메뉴')),mods),weatherCard());
+      weatherCard());
     box.append(left,center,right);
   }});
 $('fLink').onsubmit=async e=>{e.preventDefault();const name=$('lName').value.trim().slice(0,30),url=safeUrl($('lUrl').value);
