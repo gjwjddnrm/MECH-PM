@@ -919,7 +919,17 @@ function summarySheets(box,ym,show){
         for(const w of '일월화수목금토')cells.push(h('i',{class:'pcw',text:w}));for(let i=0;i<st;i++)cells.push(h('i'));
         for(let d=1;d<=n;d++){const k=`${m}-${String(d).padStart(2,'0')}`,on=byD[k],dw=(st+d-1)%7;cells.push(h('i',{class:'pcd'+(on?' on':'')+(dw===0?' sun':dw===6?' sat':''),title:on?`${k} ${[...on].join(' · ')||''}`:'',text:String(d)}));}
         return h('div',{class:'pcal'+(m===ym?' cur':'')},h('div',{class:'pch'},h('b',{text:`${m.slice(0,4)}.${m.slice(5)}`}),h('span',{text:`${mc[m]||0}일`})),h('div',{class:'pcg'},...cells));};
-      p.append(h('div',{class:'s3grid'},h('div',null,t1,h('div',{class:'hint2',text:'● 출역일 · 날짜에 마우스를 올리면 작업내용'})),h('div',{class:'pcals'},...ms.map(cal))));}
+      // 위: 인적사항 + 최근 6개월 달력 / 아래: 월별 출역일수 · 누계 (그래프 + 표) — A4 한 장을 채움
+      const cm=ms.slice(-6);let acc=0;const MR=ms.map(m=>{acc+=mc[m]||0;return{m,n:mc[m]||0,c:acc};});
+      p.classList.add('s3p');
+      p.append(h('div',{class:'s3grid'},h('div',null,t1,h('div',{class:'hint2',text:'● 출역일 · 날짜에 마우스를 올리면 작업내용'})),
+          h('div',null,ms.length>6?h('div',{class:'s3cn',text:`최근 6개월 (전체 ${ms.length}개월은 아래 월별 표)`}):null,h('div',{class:'pcals'},...cm.map(cal)))),
+        h('div',{class:'s3mon'},h('div',{class:'m1h',text:`월별 출역 현황 (${ms[0].replace('-','.')} ~ ${ms[ms.length-1].replace('-','.')})`}),
+          monDaysSvg(MR,700,MR.length<=12?360:MR.length<=24?300:MR.length<=36?250:200),lgdP([['월 출역일수',SC.act],['누계 출역일수',SC.elec]]),
+          ...Array.from({length:Math.ceil(MR.length/12)},(_,b)=>{const R=MR.slice(b*12,b*12+12);
+            const pad=Array(12-R.length).fill(0);return h('table',{class:'form sm s3mt'},h('tbody',null,h('tr',null,h('th',{text:'월'}),...R.map(r=>h('th',{class:r.m===ym?'cur':'',text:(r.m.endsWith('-01')||r===R[0]?r.m.slice(2,4)+'.':'')+r.m.slice(5)})),...pad.map(()=>h('th'))),
+              h('tr',null,h('th',{text:'출역일수'}),...R.map(r=>h('td',{class:'num',text:r.n?String(r.n):'-'})),...pad.map(()=>h('td'))),
+              h('tr',null,h('th',{text:'누계'}),...R.map(r=>h('td',{class:'num b',text:String(r.c)})),...pad.map(()=>h('td')))));})));}
     box.append(h('div',{class:'paper-wrap'},p));}
 }
 /* 당월 출역 달력: 날짜마다 총인원 + 관리 · 작업 (소방은 관리 · 기계 · 전기) */
@@ -928,6 +938,17 @@ function dayCal(ym,D){const [y,mo]=ym.split('-').map(Number),n=new Date(y,mo,0).
   for(let d=1;d<=n;d++){const k=`${ym}-${String(d).padStart(2,'0')}`,f=D[k],m=f?.m||0,w=(f?.mw||0)+(f?.ew||0),t=m+w,dw=(st+d-1)%7;T+=t;if(t)ON++;
     cells.push(h('i',{class:'dcd'+(t?' on':'')+(dw===0?' sun':dw===6?' sat':'')+(k===TODAY?' td':''),title:t?(oneD()?`${k} 관리 ${m}명 · 작업 ${w}명`:`${k} 관리 ${m}명 · ${mLabel('M')} ${f?.mw||0}명 · ${mLabel('E')} ${f?.ew||0}명`):''},h('em',{text:String(d)}),t?h('b',{text:String(t)}):null,t?h('small',{text:oneD()?(w?`관${m}·작${w}`:`관${m}`):[['관',m],['기',f?.mw||0],['전',f?.ew||0]].filter(x=>x[1]).map(x=>x[0]+x[1]).join('·')}):null));}
   return h('div',{class:'dcal'},h('div',{class:'dcg'},...cells),h('div',{class:'dcs',text:`출역 ${ON}일 · 연인원 ${fmt(T)}명 · 하루 평균 ${ON?(T/ON).toFixed(1):0}명`}));}
+/* 기계-3: 월 출역일수(막대, 왼쪽 눈금 0~31) + 누계 출역일수(선, 오른쪽 눈금) */
+function monDaysSvg(R,W,H){const L=34,Rr=40,T=14,B=26,ph=H-T-B,n=R.length,slot=(W-L-Rr)/Math.max(1,n),cmax=Math.max(10,...R.map(r=>r.c)),cst=[5,10,20,25,50,100,200,250,500].find(s=>cmax/s<=5)||Math.ceil(cmax/5),cy=Math.ceil(cmax/cst)*cst;
+  const y1=v=>T+ph-v/31*ph,y2=v=>T+ph-v/cy*ph,g=sv('svg',{class:'pchart',viewBox:`0 0 ${W} ${H}`,width:W,height:H});
+  for(const v of [0,10,20,31])g.append(sv('line',{x1:L,x2:W-Rr,y1:y1(v),y2:y1(v),stroke:v?'#e3e6ee':'#8a93a6'}),sv('text',{x:L-5,y:y1(v)+3.5,'text-anchor':'end','font-size':9,fill:SC.act},String(v)));
+  for(let v=0;v<=cy;v+=cst)g.append(sv('text',{x:W-Rr+5,y:y2(v)+3.5,'font-size':9,fill:SC.elec},fmt(v)));
+  const bw=Math.min(26,slot*.62);let d='';
+  R.forEach((r,i)=>{const x=L+i*slot+slot/2;if(r.n)g.append(sv('rect',{x:x-bw/2,y:y1(r.n),width:bw,height:y1(0)-y1(r.n),fill:SC.act,rx:2},sv('title',null,`${r.m} 출역 ${r.n}일 · 누계 ${r.c}일`)));
+    if(r.n&&n<=18)g.append(sv('text',{x,y:y1(r.n)-3,'text-anchor':'middle','font-size':9,fill:'#1b2233'},String(r.n)));
+    d+=(d?'L':'M')+x+','+y2(r.c);const mm=+r.m.slice(5);if(n<=18||i===0||mm===1||mm%3===1)g.append(sv('text',{x,y:H-B+12,'text-anchor':'middle','font-size':9,fill:'#1b2233'},i===0||mm===1?`${r.m.slice(2,4)}.${mm}`:String(mm)));});
+  g.append(sv('path',{d,fill:'none',stroke:SC.elec,'stroke-width':2}));R.forEach((r,i)=>g.append(sv('circle',{cx:L+i*slot+slot/2,cy:y2(r.c),r:2.5,fill:SC.elec})));
+  return g;}
 /* 홈: 투입인원 요약 (기계-1~3 내용을 한 카드에) */
 /* 협력업체 고르기 · 추가 · 이름 바꾸기 */
 async function switchSub(id){if(id===curSubId())return;await flushAllSaves().catch(()=>{});
