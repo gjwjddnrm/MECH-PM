@@ -246,6 +246,35 @@ function editDraft(d){S.curD=d;openTab('direct');}
 function openReport(k){const r=S.reports[k];const allKeys=new Set((r.entries||[]).map(coOf));const ex=S.drafts.find(d=>d.origDate===k&&(d.full||[...allKeys].every(c=>(d.keys||[]).includes(c))));if(ex){editDraft(ex);return;}const cs=[...new Set((r.entries||[]).map(e=>e.company||''))];const d={date:k,origDate:k,full:true,saved:true,savedAt:r.savedAt||'',company:cs.length===1?cs[0]:'',files:repFiles(r),fileName:r.fileName||'',entries:(r.entries||[]).map(e=>({...e})),notes:''};S.drafts.unshift(d);editDraft(d);}
 async function openOriginal(path){try{const f=await Sec.readBlob(path,'application/pdf');if(!f){setStatus('원본 PDF를 찾지 못했습니다.',4000);return;}
   const url=URL.createObjectURL(f);const w=window.open(url,'_blank','noopener');if(!w)download('원본.pdf',f,'application/pdf');setTimeout(()=>URL.revokeObjectURL(url),60000);}catch(e){setStatus(e.message);}}
+/* 확인할 칸 그림: 보관 중인 원본 PDF에서 그 쪽을 다시 그려 문제 되는 칸만 잘라 보여 줌 (예전에 불러온 초안도 됨)
+   날짜를 못 읽음 → 날짜 칸 · 출력인원 수가 다름 → 인원 칸 + 명단 표 · 노란 칸 → 그 줄 */
+const CROPS=new WeakMap();
+function scanCheckBox(d){const nt=d.notes||'',noDate=/날짜를 읽지 못했어요/.test(nt),cntBad=/⚠ 출력인원 칸은/.test(nt),chk=d.entries.filter(e=>e._chk);
+  if(!(d.fileObj||d.savedPath)||!(d.pages||[]).length||!(noDate||cntBad||chk.length))return null;
+  const box=h('div',{class:'cellchk'},h('b',{class:'cch0',text:'확인할 칸 — 원본 스캔에서 잘라 온 그림'}),h('span',{class:'hint2',text:'그림 만드는 중…'}));
+  const show=list=>{box.lastChild.remove();if(!list.length){box.append(h('span',{class:'hint2',text:'그림을 만들지 못했어요. 아래 [원본 스캔 그림 보기]를 펼쳐 확인해 주세요.'}));return;}
+    for(const c of list)box.append(h('div',{class:'cc1'},h('b',{text:c.t}),h('img',{src:c.u,alt:c.t})));};
+  const got=CROPS.get(d);if(got){show(got);return box;}
+  (async()=>{const out=[];try{
+    // 저장 전: 불러온 파일 전체 · 저장 후: 그 날짜 쪽만 떼어 암호화 보관한 원본
+    const blob=d.fileObj||await Sec.readBlob(d.savedPath,'application/pdf');if(!blob)throw new Error('원본 없음');
+    const doc=await pdfjsLib.getDocument({data:await blob.arrayBuffer(),isEvalSupported:false}).promise;
+    for(const [k,pi] of d.pages.entries()){const no=pi+1,at=d.fileObj?no:k+1;if(at>doc.numPages)continue;const pg=await doc.getPage(at),vp1=pg.getViewport({scale:1}),vp=pg.getViewport({scale:1654/vp1.width});
+      const cv=document.createElement('canvas');cv.width=vp.width|0;cv.height=vp.height|0;const ctx=cv.getContext('2d',{willReadFrequently:true});ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);
+      await pg.render({canvasContext:ctx,viewport:vp}).promise;pg.cleanup();const lay=layoutTBM(toGray(cv),true);if(!lay)continue;
+      const cut=(x0,y0,x1,y1,pad=6)=>{x0=Math.max(0,x0-pad);y0=Math.max(0,y0-pad);x1=Math.min(cv.width,x1+pad);y1=Math.min(cv.height,y1+pad);const w=x1-x0,hh=y1-y0;if(w<8||hh<8)return '';
+        const k=Math.min(1,900/w),o=document.createElement('canvas');o.width=w*k|0;o.height=hh*k|0;o.getContext('2d').drawImage(cv,x0,y0,w,hh,0,0,o.width,o.height);return o.toDataURL('image/jpeg',.82);};
+      const F=lay.fields,mid=([x0,y0,x1,y1])=>{const w=x1-x0;return[x0+w*.28,y0,x1-w*.28,y1];},rowOf=(hh,r)=>lay.rows.find(x=>x.h===hh&&x.r===r),span=x=>[x.trade[0],x.trade[1],x.work[2],x.work[3]];
+      if(noDate&&F.date){const u=cut(...mid(F.date));if(u)out.push({t:`${no}쪽 날짜 칸`,u});}
+      if(cntBad&&F.count){const u=cut(...mid(F.count));if(u)out.push({t:`${no}쪽 출력인원 칸`,u});}
+      const rcs=chk.filter(e=>e._rc&&e._rc[0]===no);
+      for(const e of rcs){const x=rowOf(e._rc[1],e._rc[2]);if(x){const u=cut(...span(x),4);if(u)out.push({t:`${no}쪽 ${e._rc[1]?'오른쪽 ':''}${e._rc[2]+1}번째 줄 — 읽은 이름 「${e.name||''}」`,u});}}
+      // 인원 수가 다르거나(빠진 사람 찾기) 줄 위치를 모르는 노란 칸이 있으면 명단 표 전체
+      if(cntBad||chk.some(e=>!e._rc)){const L=lay.rows.filter(x=>x.h===0),R=lay.rows.filter(x=>x.h===1),n=Math.min(L.length,Math.max(d.entries.length+3,6));
+        const a=L[0],z=L[n-1],rz=R.length?R[Math.min(R.length,n)-1]:null;if(a&&z){const u=cut(a.trade[0]-90,a.trade[1],(rz||z).work[2],z.work[3]);if(u)out.push({t:`${no}쪽 출력인원 명단`,u});}}}
+  }catch(e){console.error(e);}
+  CROPS.set(d,out);show(out);})();
+  return box;}
 function draftCard(d,di){
   const cnt=()=>`${d.entries.reduce((s,e)=>s+(Number(e.count)||1),0)}명`;
   const chip=h('span',{class:'chip c-info',text:cnt()});
@@ -267,8 +296,8 @@ function draftCard(d,di){
     h('label',{class:'f',style:'display:flex;gap:6px;align-items:center;margin-top:6px'},'협력업체',h('input',{type:'text',value:d.company||'',id:'dCo'+di,list:'coList',placeholder:[...new Set(d.entries.map(e=>e.company).filter(Boolean))].join(', ')||'예: 케이텔',style:'flex:1',oninput:ev=>{d.company=ev.target.value;const pr=procForCompany(d.company);   // 업체 → 빈 공정 자동
       if(pr)d.entries.forEach((e,ei)=>{if(!(e.process||'').trim()){e.process=pr;const x=$(`d${di}_${ei}_process`);if(x)x.value=pr;}});ch();}})),
     d.notes?h('div',{class:'hint',text:d.notes}):null,
-    d.cell&&d.cell.length?h('div',{class:'cellchk'},...d.cell.map(c=>h('div',{class:'cc1'},h('b',{text:`${c.p}쪽 ${c.t}`}),/^data:image\/jpeg;base64,/.test(c.u||'')?h('img',{src:c.u,alt:c.t+' 그림'}):h('i',{text:'(그림 없음)'}),h('span',{text:'→ 읽힌 글자: '+(c.x?`「${c.x}」`:'아무것도 못 읽음')})))):null,
-    d.preview&&d.preview.length?h('details',{class:'scanprev',open:d.entries.some(e=>e._chk)},h('summary',{text:'원본 스캔 그림 보기 (이름 확인용)'}),...d.preview.map(u=>/^data:image\/jpeg;base64,/.test(u)?h('img',{src:u,alt:'스캔 원본'}):null)):null,
+    scanCheckBox(d),
+    d.preview&&d.preview.length?h('details',{class:'scanprev'},h('summary',{text:'원본 스캔 그림 전체 보기'}),...d.preview.map(u=>/^data:image\/jpeg;base64,/.test(u)?h('img',{src:u,alt:'스캔 원본'}):null)):null,
     h('div',{class:'scroll'},t),
     h('div',{class:'row2'},h('button',{onclick:()=>{const l=d.entries[d.entries.length-1]||{};d.entries.push({name:'',process:l.process||'',trade:'',gongsu:1,count:1});refresh();}},'+ 줄 추가'),
       h('button',{disabled:!prev,title:prev?`${prev} 명단을 그대로 가져옵니다`:'',onclick:()=>{d.entries=(S.reports[prev].entries||[]).map(e=>({...e}));queueSave(d,0);refresh();}},prev?`전날(${md(prev)}) 명단 불러오기`:'이전 기록 없음')),
@@ -466,8 +495,6 @@ function layoutTBM(G,force){const {W,H}=G,s=W/827,T=TPL_TBM;
     let prev=cur;for(let r=0;r<T.rows+4;r++){const sn=snapTo(cur+(r+1)*p,hl,.15*p);if(r>=T.rows&&!sn.hit)break;const nx=sn.v;if(nx>=H-2)break;
       out.rows.push({trade:box(...hf.trade,prev,nx),name:box(...hf.name,prev,nx),work:box(...hf.work,prev,nx),r,h});prev=nx;}});
   return out;}
-/* 칸 그림(확인용): 날짜·인원 칸을 못 읽었을 때 '이 칸을 이렇게 읽었다'를 보여 줌 */
-const cellJpg=cv=>{if(!cv)return '';const k=Math.min(1,480/cv.width),o=document.createElement('canvas');o.width=cv.width*k|0;o.height=cv.height*k|0;o.getContext('2d').drawImage(cv,0,0,o.width,o.height);return o.toDataURL('image/jpeg',.8);};
 /* 표 부분 미리보기 그림 (확인용) */
 function previewTBM(cv,lay,lastRow){const sc=lay.sc,x=lay.left,y0=lay.top,y1=lay.top+(TPL_TBM.rowsTop+TPL_TBM.rowH*(Math.max(lastRow,1)+1)+2)*sc,w=TPL_TBM.FW*sc;
   const head=[y0,y0+92*sc],tab=[lay.top+(TPL_TBM.rowsTop-24)*sc,y1];const k=Math.min(1,760/w),ph=(head[1]-head[0]+tab[1]-tab[0])*k;
@@ -505,7 +532,7 @@ function knownNames(){const f={};for(const r of Object.values(S.reports))for(con
 
 function cutTBM(i,cv,G,lay){const minInk=120*(G.W/1654)**2,P={i,tpl:'tbm',cells:{},rows:[]};
   for(const [k,r] of Object.entries(lay.fields))P.cells[k]=cellImage(G,r,40);
-  let last=0;for(const r of lay.rows){const n=cellImage(G,r.name,minInk);if(n){P.rows.push({n,h:r.h,t:cellImage(G,r.trade,minInk),w:cellImage(G,r.work,minInk)});last=Math.max(last,r.r);}}
+  let last=0;for(const r of lay.rows){const n=cellImage(G,r.name,minInk);if(n){P.rows.push({n,h:r.h,r:r.r,t:cellImage(G,r.trade,minInk),w:cellImage(G,r.work,minInk)});last=Math.max(last,r.r);}}
   P.preview=previewTBM(cv,lay,last);return P;}
 /* 스캔 PDF 판독 → 날짜별 초안 목록 */
 async function readScanned(file,doc,progress){
@@ -521,7 +548,7 @@ async function readScanned(file,doc,progress){
     const rec=async(cv,digits)=>{if(!cv)return{text:'',conf:0};const {data}=await worker.recognize(cv);return{text:(data.text||'').trim(),conf:data.confidence||0};};
     progress(`${file.name} · 숫자 칸 읽는 중…`);
     await worker.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:'0123456789-.'});
-    for(const P of pages)if(P.tpl){P.date=await rec(P.cells.date);P.count=await rec(P.cells.count);P.dImg=cellJpg(P.cells.date);P.cImg=cellJpg(P.cells.count);}
+    for(const P of pages)if(P.tpl){P.date=await rec(P.cells.date);P.count=await rec(P.cells.count);}
     await worker.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:''});
     let k=0;for(const P of pages)if(P.tpl){progress(`${file.name} · 이름 읽는 중… ${++k}/${pages.length}쪽`);
       P.process=await rec(P.cells.process);P.company=await rec(P.cells.company);
@@ -564,14 +591,12 @@ async function readScanned(file,doc,progress){
         // 직종이 깨져 읽히면 그 사람이 평소 쓰던 직종으로
         let tr=fixTrade(r.trade.text);const ut=top1(tf[n]);
         if(ut&&ut[1]>=3&&!TRADE_VOCAB.includes(tr)){fixes.push(`${tr||'빈칸'}→${ut[0]}`);tr=ut[0];}
-        entries.push({name:n,process:proc,trade:tr,work:cleanWork(r.work?.text),gongsu:1,count:1,_chk:chk});}
+        entries.push({name:n,process:proc,trade:tr,work:cleanWork(r.work?.text),gongsu:1,count:1,_chk:chk,_rc:[P.i,r.h,r.r]});}
       const cnt=parseInt((P.count.text.match(/\d+/)||[''])[0],10);
       notes.push(`${P.i}쪽 스캔 판독`);
-      const cell=[];
-      if(!date){notes.push('⚠ 날짜를 읽지 못했어요 — 아래 「날짜 칸」 그림을 보고 입력해 주세요');cell.push({t:'날짜 칸',u:P.dImg,x:dt});}
+      if(!date)notes.push(`⚠ 날짜를 읽지 못했어요 (읽힌 글자: ${dt?'「'+dt.slice(0,20)+'」':'없음'}) — 아래 「확인할 칸」 그림을 보고 입력해 주세요`);
       if(cnt)notes.push(cnt===entries.length?`출력인원 칸 ${cnt}명 = 읽은 이름 ${entries.length}명 ✓`:`⚠ 출력인원 칸은 ${cnt}명인데 이름은 ${entries.length}명 읽었어요`);
-      if(cnt!==entries.length&&(cnt||P.count.text))cell.push({t:'출력인원 칸',u:P.cImg,x:P.count.text});
-      P.cell=cell;
+
       if(fixes.length)notes.push('자동 보정: '+fixes.join(', '));
       if(blank)notes.push(`글자가 안 읽힌 칸 ${blank}개는 뺐어요`);
       if(flags)notes.push(`노란 칸 ${flags}곳은 확인해 주세요`);
@@ -579,8 +604,7 @@ async function readScanned(file,doc,progress){
     }else{date=findDate(P.text,'')||'';entries=P.parsed.entries;notes.push(`${P.i}쪽 스캔 판독 (양식 자동 인식 안 됨 · ${P.parsed.how})`);if(!entries.length)notes.push('이름을 찾지 못했어요. 직접 입력해 주세요.');}
     if(!date&&lastDate&&!P.tpl)date=lastDate;if(date)lastDate=date;
     const key=date||('?'+P.i);
-    const d=drafts[key]||(drafts[key]={date,company:P.coN||'',file:'',fileObj:file,fileName:file.name,pages:[],pageCount:doc.numPages,entries:[],notes:'',preview:[],cell:[]});
-    if(P.cell)(d.cell??=[]).push(...P.cell.map(c=>({...c,p:P.i})));
+    const d=drafts[key]||(drafts[key]={date,company:P.coN||'',file:'',fileObj:file,fileName:file.name,pages:[],pageCount:doc.numPages,entries:[],notes:'',preview:[]});
     d.pages.push(P.i-1);d.entries.push(...entries);d.notes=(d.notes?d.notes+' / ':'')+notes.join(' · ');if(P.preview)d.preview.push(P.preview);}
   // 작업내용 판독 오타: 비슷한 글자 중 가장 많이 나온 것으로 맞춤
   const wf={};for(const d of Object.values(drafts))for(const e of d.entries)if(e.work)wf[e.work]=(wf[e.work]||0)+1;
