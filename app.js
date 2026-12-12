@@ -1051,8 +1051,14 @@ async function barPlan(cv){const W=cv.width,H=cv.height,d=cv.getContext('2d',{wi
   if(runs.length<3)return null;
   const med=a=>{const t=[...a].sort((x,y)=>x-y);return t[t.length>>1];};
   // 막대 = 그 줄에서 가장 긴 연속 구간(아래 표의 같은 색 글자는 빼고)
-  const bars=runs.map(([a,b])=>{const cx=(a+b)>>1;let top=-1,bot=-1,st=-1;for(let y=0;y<=H;y++){const on=y<H&&M[y*W+cx];if(on&&st<0)st=y;if(!on&&st>=0){if(y-1-st>bot-top){top=st;bot=y-1;}st=-1;}}return{a,b,cx,top,bot,w:b-a};});
-  const bw=med(bars.map(b=>b.w)),base=med(bars.map(b=>b.bot));
+  let bars=runs.map(([a,b])=>{const cx=(a+b)>>1;let top=-1,bot=-1,st=-1;for(let y=0;y<=H;y++){const on=y<H&&M[y*W+cx];if(on&&st<0)st=y;if(!on&&st>=0){if(y-1-st>bot-top){top=st;bot=y-1;}st=-1;}}return{a,b,cx,top,bot,w:b-a};});
+  let base=med(bars.map(b=>b.bot));
+  // 2차: 밑선에서 위로 곧게 이어진 색만 셈 → 막대 아래 표의 같은 색 글자가 막대 사이를 이어 붙이지 않게
+  const up=x=>{let y=-1;for(let k=-3;k<=3;k++){const yy=base+k;if(yy>=0&&yy<H&&M[yy*W+x])y=yy;}if(y<0)return 0;let n=0;while(y-n>=0&&M[(y-n)*W+x])n++;return n;};
+  runs.length=0;s0=-1;for(let x=0;x<=W;x++){const on=x<W&&up(x)>2;if(on&&s0<0)s0=x;if(!on&&s0>=0){if(x-s0>W*.004)runs.push([s0,x-1]);s0=-1;}}
+  if(runs.length<3)return null;
+  bars.length=0;for(const [a,b] of runs){const cx=(a+b)>>1,n=Math.max(up(cx),up(cx-1),up(cx+1));let bot=base;for(let k=3;k>=-3;k--)if(base+k<H&&base+k>=0&&M[(base+k)*W+cx]){bot=base+k;break;}bars.push({a,b,cx,top:bot-n+1,bot,w:b-a});}
+  const bw=med(bars.map(b=>b.w));base=med(bars.map(b=>b.bot));
   const B=bars.filter(b=>Math.abs(b.w-bw)<=bw*.4&&Math.abs(b.bot-base)<=Math.max(3,H*.004));if(B.length<3)return null;
   const pitch=med(B.slice(1).map((b,i)=>b.cx-B[i].cx));if(!(pitch>bw))return null;
   // 눈금 숫자: 첫 막대 왼쪽 띠를 글자 읽기
@@ -1071,7 +1077,7 @@ async function barPlan(cv){const W=cv.width,H=cv.height,d=cv.getContext('2d',{wi
 async function chartMeta(cv){const w=await ocrWorker();try{const {data}=await w.recognize(cv);const t=(data.text||'').replace(/\s+/g,' ');
     const m=t.match(/(20\d\d)\s*[.\-년]\s*(\d{1,2})\s*\.?\s*월?\s*[~∼～\-]\s*(20\d\d)\s*[.\-년]\s*(\d{1,2})/),dd=t.match(/근무\s*일\s*수?\s*(\d{2})/)||t.match(/월\s*(\d{2})\s*일\s*기준/);
     const all=[...t.matchAll(/(20\d\d)\s*[.\-년]\s*(\d{1,2})(?!\d)/g)].map(x=>`${x[1]}-${pad(+x[2])}`).filter(v=>+v.slice(5)>=1&&+v.slice(5)<=12).sort(),st0=all[0]||null;
-    return{start:m&&+m[2]>=1&&+m[2]<=12?`${m[1]}-${pad(+m[2])}`:st0,end:m&&+m[4]>=1&&+m[4]<=12?`${m[3]}-${pad(+m[4])}`:null,days:dd&&+dd[1]>=15&&+dd[1]<=31?+dd[1]:null};}
+    return{text:t,start:m&&+m[2]>=1&&+m[2]<=12?`${m[1]}-${pad(+m[2])}`:st0,end:m&&+m[4]>=1&&+m[4]<=12?`${m[3]}-${pad(+m[4])}`:null,days:dd&&+dd[1]>=15&&+dd[1]<=31?+dd[1]:null};}
   finally{w.terminate();}}
 function planDocCard(){const d=planDoc();
   const fi=h('input',{type:'file',accept:'application/pdf,.pdf',hidden:true,onchange:e=>{const f=e.target.files[0];e.target.value='';savePlanDoc(f);}});
@@ -1087,7 +1093,11 @@ function planDocCard(){const d=planDoc();
       if(ks.length){fill(rows);msg.textContent=`${n}쪽 글자 표에서 ${ks.length}개월(${ks[0]} ~ ${ks[ks.length-1]})을 읽었어요. 아래 칸에서 확인하고 [저장]을 누르세요.`;return;}
       msg.textContent='그림으로 된 표를 읽는 중… (10~30초)';const pc=await pageCanvas(n);let meta={};try{meta=await chartMeta(pc);}catch(e){}
       if(oneD()){const vals=await barPlan(pc).catch(e=>{console.error(e);return null;});
-        if(vals){const ta=$('dpTa'),D=meta.days||22,st=meta.start||Object.keys(S.cfg.mplan?.rows||{}).sort()[0]||(S.cfg.start||TODAY).slice(0,7),rows={};vals.forEach((v,i)=>rows[ymAdd(st,i)]={cm:0,mm:0,em:0,mw:v,ew:0,days:D});
+        if(vals){// 근무일: 계획서 표의 연인원 숫자(176 · 2,156 …)가 그대로 나오는 일수를 고름 (글자 읽기 숫자보다 확실)
+          const nums=new Set(((meta.text||'').replace(/(\d),(\d{3})/g,'$1$2').match(/\d{3,6}/g)||[]).map(Number)),sum=vals.reduce((a,b)=>a+b,0);let D0=meta.days||22,bh=2;   // 표 숫자 2개 이상(또는 합계)이 맞을 때만 바꿈
+          const pre=[0];vals.forEach(v=>pre.push(pre[pre.length-1]+v));
+          for(let dd=18;dd<=31;dd++){const got=new Set();for(let i=0;i<vals.length;i++)for(let j=i+1;j<=vals.length;j++){const x=(pre[j]-pre[i])*dd;if(x>=100&&nums.has(x))got.add(x);}let hit=got.size;if(nums.has(sum*dd))hit+=3;if(hit>bh){bh=hit;D0=dd;}}
+          const ta=$('dpTa'),D=D0,st=meta.start||Object.keys(S.cfg.mplan?.rows||{}).sort()[0]||(S.cfg.start||TODAY).slice(0,7),rows={};vals.forEach((v,i)=>rows[ymAdd(st,i)]={cm:0,mm:0,em:0,mw:v,ew:0,days:D});
           const dIn=$('dpDays');if(dIn)dIn.value=D;if(ta){ta.value=dailyText(rows,D);ta.dispatchEvent(new Event('input'));ta.scrollIntoView({block:'center'});}
           msg.textContent=`${n}쪽 막대그래프에서 ${vals.length}개월(${st} ~ ${ymAdd(st,vals.length-1)})을 읽었어요 · 최대 ${Math.max(...vals)}명 · 월 ${D}일 기준. `+(meta.start?'':'⚠ 그래프에서 첫 달을 찾지 못했어요. 첫 줄의 달이 맞는지 확인해 주세요. ')+'아래 표의 연인원이 계획서와 같은지 확인하고 [저장]을 누르세요.';return;}}
       const nH=meta.start&&meta.end&&meta.end>=meta.start?(+meta.end.slice(0,4)-+meta.start.slice(0,4))*12+(+meta.end.slice(5)-+meta.start.slice(5))+1:0,cols=chartPlan(pc,nH);
