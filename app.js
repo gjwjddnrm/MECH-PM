@@ -41,6 +41,10 @@ function subs(){const c=S.cfg;if(Array.isArray(c.subs)&&c.subs.length)return c.s
   return[{id:SUB0,name:c.mplan?.company||topN(cf,1)[0]||'협력업체 1',pre:c.mplan?.pre||'소방'}];}
 const curSubId=()=>{const id=S.cfg.subCur||SUB0;return subs().some(x=>x.id===id)?id:subs()[0].id;};
 const curSub=()=>subs().find(x=>x.id===curSubId());
+/* 다른 공종 인원인지: 공정 글자가 이 업체 공종이 아니라 다른 협력업체 공종(소방 등)으로 시작하면 그 공종을 돌려줌 */
+const preOf=x=>x?.pre||(x?.id===SUB0?'소방':'');
+function foreignPre(e,sb){const own=preOf(sb),p=String(e?.process||'').trim();if(!own||!p||p.startsWith(own))return'';
+  return [...new Set(['소방',...subs().map(preOf)].filter(Boolean))].find(x=>x!==own&&p.startsWith(x))||'';}
 const subLabel=x=>`${x.name}${x.pre?` (${x.pre})`:''}`;
 async function loadAll(){
   S.cfg=(await Sec.readJSON(P.cfg))||{};
@@ -48,7 +52,7 @@ async function loadAll(){
   S.issues=(await Sec.readJSON(P.issues))?.items||[];
   S.repAll={};for(const sb of subs()){const o=S.repAll[sb.id]={};for(const p of await Sec.list(repDir(sb.id))){const r=await Sec.readJSON(p);if(r&&isDate(r.date)){const n0=(r.entries||[]).length;r.entries=cleanEnts(r.entries);let fix=r.entries.length!==n0;
     // 업체별로 나눠 둔 기록(첫 업체 말고)은 업체명이 그 업체 하나 — 스캔에서 잘못 읽힌 업체명(처명싱을 등)은 여기서 바로잡아 저장
-    if(sb.id!==SUB0&&sb.name)for(const e of r.entries)if((e.company||'')&&e.company!==sb.name){e.company=sb.name;fix=true;}
+    if(sb.id!==SUB0&&sb.name)for(const e of r.entries)if((e.company||'')&&e.company!==sb.name&&!foreignPre(e,sb)){e.company=sb.name;fix=true;}
     if(fix)Sec.writeJSON(p,r).catch(()=>{});o[r.date]=r;}}}
   S.reports=S.repAll[curSubId()]||(S.repAll[curSubId()]={});
   S.daily={};for(const p of await Sec.list('일일기록')){const m=await Sec.readJSON(p);if(m&&m.days)Object.assign(S.daily,m.days);}
@@ -129,7 +133,7 @@ MODULES.push({
         ks.length?h('div',{class:'row2'},h('button',{onclick:()=>{ks.forEach(k=>S.checked.add(k));refresh();}},'전체 선택'),h('button',{onclick:()=>{S.checked.clear();refresh();}},'선택 해제')):null,
         ks.length?list:h('div',{class:'empty',text:Object.keys(S.reports).length?'이 기간에 저장된 작업일보가 없습니다.':'아직 저장된 기록이 없어요. 작업일보를 올리거나 [새로 작성] 후 "새 기록 저장"을 눌러 주세요.'}),
         ks.length?del:null,h('div',{class:'hint',text:'기록을 누르면 "직접 작성" 탭에서 내용을 고칠 수 있어요.'})));
-      p.append(...[coCleanCard(),planDocCard(),mplanCard()].filter(Boolean));
+      p.append(...[foreignCard(),coCleanCard(),planDocCard(),mplanCard()].filter(Boolean));
     }},
     {id:'direct',label:'직접 작성',render(p){p.append(subBar());
       if(!S.drafts.length){p.append(h('div',{class:'card'},h('h3',null,'작성 중인 작업일보 없음'),
@@ -607,7 +611,7 @@ async function readScanned(file,doc,progress){
       if(fixes.length)notes.push('자동 보정: '+fixes.join(', '));
       if(blank)notes.push(`글자가 안 읽힌 칸 ${blank}개는 뺐어요`);
       if(flags)notes.push(`노란 칸 ${flags}곳은 확인해 주세요`);
-      P.coN=curSubId()!==SUB0?curSub().name:(companyForProc(proc)||normCo(P.co));   // 업체를 골라 놓고 읽으면 그 업체로
+      P.coN=curSubId()!==SUB0&&!foreignPre({process:proc},curSub())?curSub().name:(companyForProc(proc)||normCo(P.co)||proc);   // 다른 공종이면 원래 업체명 그대로 (이 업체 인원을 덮어쓰지 않게)   // 업체를 골라 놓고 읽으면 그 업체로
     }else{date=findDate(P.text,'')||'';entries=P.parsed.entries;notes.push(`${P.i}쪽 스캔 판독 (양식 자동 인식 안 됨 · ${P.parsed.how})`);if(!entries.length)notes.push('이름을 찾지 못했어요. 직접 입력해 주세요.');}
     if(!date&&lastDate&&!P.tpl)date=lastDate;if(date)lastDate=date;
     const key=date||('?'+P.i);
@@ -655,6 +659,15 @@ async function handleFiles(files){
     }catch(e){console.error(e);msgs.push(`${f.name}: ${e.message||'읽지 못했습니다.'}`);}
   }
   progMsg(msgs.join(' / '));
+  // 다른 공종(소방 등) 작업일보를 엉뚱한 협력업체에 넣는 것 막기
+  {const sb=curSub(),fresh=S.drafts.filter(d=>!d.saved),byF={};
+    for(const d of fresh){const k=d.fileName||'';const o=byF[k]=byF[k]||{ds:[],n:0,f:0,pre:{}};o.ds.push(d);for(const e of d.entries||[]){if(!(e.name||'').trim())continue;o.n++;const fp=foreignPre(e,sb);if(fp){o.f++;o.pre[fp]=(o.pre[fp]||0)+1;}}}
+    for(const [fn,o] of Object.entries(byF)){const other=subs().find(x=>x.id!==sb.id&&x.name&&fn.includes(x.name)&&!fn.includes(sb.name));
+      if(!(o.n&&o.f*2>=o.n)&&!other)continue;const fp=Object.keys(o.pre).sort((a,b)=>o.pre[b]-o.pre[a])[0];
+      const why=o.f?`공정이 「${fp}」인 인원이 ${o.f}명`:`파일 이름에 「${other.name}」`;
+      if(!confirm(`「${fn}」은(는) 다른 업체 작업일보로 보입니다 (${why}).\n지금 고른 협력업체는 「${subLabel(sb)}」입니다.\n\n그래도 ${sb.name}에 넣을까요?\n[취소]를 누르면 읽은 내용을 버립니다. 위 [협력업체]에서 맞는 업체를 고른 뒤 다시 넣어 주세요.`)){
+        S.drafts=S.drafts.filter(d=>!o.ds.includes(d));added-=o.ds.length;msgs.push(`${fn}: 넣지 않았습니다 (다른 업체 작업일보)`);}}
+    progMsg(msgs.join(' / '));}
   // 읽은 내용은 바로 저장 (확인 목록에 남겨 두고, 고치면 자동 저장)
   if(added){const fresh=S.drafts.filter(d=>!d.saved&&d.date);let i=0;for(const d of fresh){progMsg(`저장 중… ${++i}/${fresh.length}`);await storeDraft(d);}progMsg(msgs.join(' / '));}
   if(added>1){const fd=S.drafts.find(d=>d.date);if(fd)S.month=fd.date.slice(0,7);openTab('load');setStatus(`${added}개 날짜를 읽어 저장했습니다. [확인 목록]에서 노란·빨간 표시를 확인하세요.`,7000);}
@@ -943,6 +956,24 @@ function subBar(){const L=subs(),cur=curSubId(),n=id=>Object.keys(S.repAll[id]||
   box.append(h('div',{class:'sbsts'},ok(n(cur)>0,`작업일보 ${n(cur)}일`),ok(!!pd,pd?'시공계획서 있음':'시공계획서 없음'),ok(mr.length>0,mr.length?`투입계획 ${mr.length}개월`:'투입계획 없음')),
     h('div',{class:'hint2',text:`아래 불러오기 · 시공계획서 · 투입계획 · 미리보기는 모두 「${curSub().name}」 것입니다. 위에서 업체를 바꾸면 전부 그 업체 것으로 바뀝니다.`}));
   return box;}
+/* 다른 공종 인원 정리: 이 업체 기록에 섞인 다른 공종(소방 등) 인원을 맞는 업체로 옮기거나 지움 */
+function foreignCard(){const id=curSubId(),sb=curSub(),R=S.repAll[id]||{},G={};
+  for(const [k,r] of Object.entries(R))for(const e of r.entries||[]){const fp=foreignPre(e,sb);if(!fp)continue;const g=G[fp]=G[fp]||{n:0,d:new Set()};g.n+=eCnt(e);g.d.add(k);}
+  const ks=Object.keys(G);if(!ks.length)return null;
+  return h('div',{class:'card warnbox'},h('h3',null,h('span',null,'⚠ 다른 공종 인원이 섞여 있음')),
+    h('div',{class:'hint',text:`「${subLabel(sb)}」 작업일보에 공정이 다른 공종인 인원이 들어 있습니다. 다른 업체 작업일보 PDF를 이 업체를 고른 채로 넣으면 이렇게 됩니다. 맞는 업체로 옮기거나, 그 업체에 이미 있으면 지우세요. 옮기거나 지우면 누계도 바로 바로잡힙니다.`}),
+    ...ks.map(fp=>{const g=G[fp],ds=[...g.d].sort(),others=subs().filter(x=>x.id!==id).sort((a,b)=>(preOf(b)===fp)-(preOf(a)===fp));
+      const to=h('select',{'aria-label':'옮길 협력업체',style:'width:auto'},...others.map(x=>h('option',{value:x.id,text:`→ ${subLabel(x)}`})));
+      const mv=h('button',{class:'primary'},'옮기기');armed(mv,'옮기기','정말 옮길까요?',()=>foreignFix(fp,to.value));
+      const rm=h('button',{class:'ghost'},'지우기');armed(rm,'지우기','한 번 더 누르면 지웁니다',()=>foreignFix(fp,''));
+      return h('div',{class:'ccr',style:'flex-wrap:wrap;align-items:center'},h('b',{text:`공정 「${fp}」 ${fmt(g.n)}명 · ${ds.length}일`}),h('small',{text:` (${ds[0]} ~ ${ds[ds.length-1]})`}),others.length?to:null,others.length?mv:null,rm);}));}
+async function foreignFix(fp,tid){const id=curSubId(),sb=curSub(),R=S.repAll[id],T=tid?(S.repAll[tid]=S.repAll[tid]||{}):null,tn=tid?(subs().find(x=>x.id===tid)||{}).name||'':'';let n=0,m=0;
+  const isF=e=>foreignPre(e,sb)===fp,fFile=f=>{const nm=f.name||'';return !nm.includes(sb.name)&&(nm.includes(fp)||(tn&&nm.includes(tn)));};
+  const ok=await save(async()=>{for(const [k,r] of Object.entries(R)){const mv=(r.entries||[]).filter(isF);if(!mv.length)continue;const fs=repFiles(r),rest=(r.entries||[]).filter(e=>!isF(e)),mine=fs.some(f=>(f.name||'').includes(sb.name)),mf=fs.filter(f=>!rest.length||fFile(f)||mine&&!(f.name||'').includes(sb.name));   // 남는 인원이 없으면 원본도 함께, 이 업체 이름이 든 원본은 남김
+    if(T){const t=T[k]||{date:k,entries:[],files:[],file:''},tf=repFiles(t);t.entries=cleanEnts([...(t.entries||[]),...mv.map(e=>({...e,company:tn}))]);t.files=[...tf,...mf.filter(f=>!tf.some(x=>x.path===f.path))];await Sec.writeJSON(repPath(tid,k),t);T[k]=t;}
+    r.entries=(r.entries||[]).filter(e=>!isF(e));r.files=fs.filter(f=>!mf.includes(f));r.file='';r.fileName='';m+=mv.length;
+    if(!r.entries.length&&!r.files.length){await Sec.remove(repPath(id,k));delete R[k];}else await Sec.writeJSON(repPath(id,k),r);n++;}});
+  if(ok)setStatus(`${n}일 작업일보에서 공정 「${fp}」 인원 ${m}명을 ${tid?tn+'(으)로 옮겼습니다':'지웠습니다'}.`,7000);refresh();}
 /* 작업일보 속 업체명 정리: PDF에서 잘못 읽힌 업체명 고치기 · 다른 협력업체 자료로 옮기기 */
 function coCleanCard(){const id=curSubId(),sb=curSub(),R=S.repAll[id]||{},M={};
   for(const [k,r] of Object.entries(R))for(const e of r.entries||[]){const c=(e.company||'').trim(),m=M[c]=M[c]||{n:0,d:new Set()};m.n+=eCnt(e);m.d.add(k);}
