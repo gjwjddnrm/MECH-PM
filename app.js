@@ -108,7 +108,7 @@ MODULES.push({
         h('div',{class:'prog',id:'prog',hidden:true}),
         h('div',{class:'hint',text:'PDF 안의 표에서 날짜·성명·공종·직종·공수를 읽어 [직접 작성] 탭에 채웁니다. 판독은 이 컴퓨터 안에서만 이뤄지며, 저장 전에 표에서 고칠 수 있어요. 원본 PDF도 저장 폴더에 함께 보관됩니다.'})));
       if(S.drafts.length){const dl=h('ul',{class:'recs'});
-        S.drafts.forEach(d=>{const n=d.entries.filter(e=>(e.name||'').trim()).length,chk=d.entries.filter(e=>e._chk).length,warn=!d.date||/⚠/.test(d.notes||'');
+        S.drafts.forEach(d=>{const n=d.entries.filter(e=>(e.name||'').trim()).length,chk=d.ok?0:d.entries.filter(e=>e._chk).length,warn=!d.date||(!d.ok&&/⚠/.test(d.notes||''));
           dl.append(h('li',{class:S.curD===d?'on':''},h('span',{class:'chip '+(warn?'c-bad':chk?'c-warn':'c-ok'),title:d.saved?'저장됨':'아직 저장 안 됨',text:(!d.date?'날짜?':warn?'확인':chk?`확인 ${chk}`:'OK')+(d.saved?' ✓':'')}),
             h('div',{class:'m',onclick:()=>editDraft(d)},h('b',{class:'num',text:d.date&&!isNaN(parse(d.date))?`${d.date} (${DOW[parse(d.date).getDay()]})${d.saved?'':' · 저장 전'}`:'날짜 없음 — 눌러서 입력'}),
               (nm=>h('span',{title:nm.join(', '),text:`${n}명 · ${shortNames(nm)}`}))(d.entries.map(e=>(e.name||'').trim()).filter(Boolean))),
@@ -250,7 +250,7 @@ async function openOriginal(path){try{const f=await Sec.readBlob(path,'applicati
    날짜를 못 읽음 → 날짜 칸 · 출력인원 수가 다름 → 인원 칸 + 명단 표 · 노란 칸 → 그 줄 */
 const CROPS=new WeakMap();
 function scanCheckBox(d){const nt=d.notes||'',noDate=/날짜를 읽지 못했어요/.test(nt),cntBad=/⚠ 출력인원 칸은/.test(nt),chk=d.entries.filter(e=>e._chk);
-  if(!(d.fileObj||d.savedPath)||!(d.pages||[]).length||!(noDate||cntBad||chk.length))return null;
+  if(d.ok||!(d.fileObj||d.savedPath)||!(d.pages||[]).length||!(noDate||cntBad||chk.length))return null;
   const box=h('div',{class:'cellchk'},h('b',{class:'cch0',text:'확인할 칸 — 원본 스캔에서 잘라 온 그림'}),h('span',{class:'hint2',text:'그림 만드는 중…'}));
   const show=list=>{box.lastChild.remove();if(!list.length){box.append(h('span',{class:'hint2',text:'그림을 만들지 못했어요. 아래 [원본 스캔 그림 보기]를 펼쳐 확인해 주세요.'}));return;}
     for(const c of list)box.append(h('div',{class:'cc1'},h('b',{text:c.t}),h('img',{src:c.u,alt:c.t})));};
@@ -275,6 +275,13 @@ function scanCheckBox(d){const nt=d.notes||'',noDate=/날짜를 읽지 못했어
   }catch(e){console.error(e);}
   CROPS.set(d,out);show(out);})();
   return box;}
+/* 확인 끝: 그림을 보고 문제없으면 눌러 노란 칸 · ⚠ 표시를 지우고 저장 → 확인 목록에서 OK, 다음 확인할 날짜로 */
+const needsCheck=d=>!d.ok&&(!d.date||/⚠/.test(d.notes||'')||d.entries.some(e=>e._chk));
+function reviewBar(d){if(!needsCheck(d))return d.ok?h('div',{class:'rvok'},h('span',{text:'✓ 확인 완료'}),h('button',{class:'ghost',title:'다시 확인할 날짜로 표시',onclick:()=>{d.ok=false;queueSave(d,0);refresh();}},'확인 취소')):null;
+  const go=async next=>{if(!d.date){$('dDate')?.focus();return;}d.entries.forEach(e=>{delete e._chk;});d.ok=true;queueSave(d,0);
+    const nx=next&&S.drafts.find(x=>x!==d&&needsCheck(x));if(nx)editDraft(nx);else refresh();};
+  return h('div',{class:'rvbar'},h('span',{class:'hint2',text:d.date?'그림과 비교해 고칠 곳을 고친 뒤, 문제없으면 누르세요. 노란 칸 · ⚠ 표시가 지워집니다.':'작업일자를 먼저 넣어야 확인 완료할 수 있어요.'}),
+    h('span',{style:'flex:1'}),h('button',{disabled:!d.date,onclick:()=>go(false)},'확인 완료 · 저장'),h('button',{class:'primary',disabled:!d.date,onclick:()=>go(true)},'확인 완료 · 다음 →'));}
 function draftCard(d,di){
   const cnt=()=>`${d.entries.reduce((s,e)=>s+(Number(e.count)||1),0)}명`;
   const chip=h('span',{class:'chip c-info',text:cnt()});
@@ -295,8 +302,8 @@ function draftCard(d,di){
       d.fileName?h('span',{class:'chip c-mute',text:d.fileName}):null),
     h('label',{class:'f',style:'display:flex;gap:6px;align-items:center;margin-top:6px'},'협력업체',h('input',{type:'text',value:d.company||'',id:'dCo'+di,list:'coList',placeholder:[...new Set(d.entries.map(e=>e.company).filter(Boolean))].join(', ')||'예: 케이텔',style:'flex:1',oninput:ev=>{d.company=ev.target.value;const pr=procForCompany(d.company);   // 업체 → 빈 공정 자동
       if(pr)d.entries.forEach((e,ei)=>{if(!(e.process||'').trim()){e.process=pr;const x=$(`d${di}_${ei}_process`);if(x)x.value=pr;}});ch();}})),
-    d.notes?h('div',{class:'hint',text:d.notes}):null,
-    scanCheckBox(d),
+    d.notes?h('div',{class:'hint',text:d.ok?d.notes.replace(/⚠\s*/g,'(확인함) '):d.notes}):null,
+    scanCheckBox(d),reviewBar(d),
     d.preview&&d.preview.length?h('details',{class:'scanprev'},h('summary',{text:'원본 스캔 그림 전체 보기'}),...d.preview.map(u=>/^data:image\/jpeg;base64,/.test(u)?h('img',{src:u,alt:'스캔 원본'}):null)):null,
     h('div',{class:'scroll'},t),
     h('div',{class:'row2'},h('button',{onclick:()=>{const l=d.entries[d.entries.length-1]||{};d.entries.push({name:'',process:l.process||'',trade:'',gongsu:1,count:1});refresh();}},'+ 줄 추가'),
@@ -467,7 +474,10 @@ const TPL_TBM={id:'tbm',name:'T.B.M 및 안전교육 일지',FW:619,FH:921,
   rowsTop:494,rowH:22.5,rows:16,halves:[{trade:[75,149],name:[149,223],work:[223,309]},{trade:[385,459],name:[459,533],work:[533,617]}]};
 function layoutTBM(G,force){const {W,H}=G,s=W/827,T=TPL_TBM;
   const full=linesH(G,.15*W,.85*W,.6);
-  let top=full.find(y=>y>.11*H&&y<.18*H);if(top==null){if(!force)return null;top=164*s;}
+  // 표 윗선: 그 아래 23·45·68·90 자리에 머리 칸 가로선이 가장 잘 맞는 선(결재 도장 칸 아랫선 등을 윗선으로 잡지 않게)
+  const hdr=t=>[23,45,68,90].reduce((n,r)=>n+(full.some(y=>Math.abs(y-(t+r*s))<=6*s)?1:0),0);
+  let top=null,tb=-1;for(const y of full)if(y>.07*H&&y<.3*H){const n=hdr(y);if(n>tb){tb=n;top=y;}}
+  if(top==null||tb<2){const f=full.find(y=>y>.11*H&&y<.18*H);top=f??null;}if(top==null){if(!force)return null;top=164*s;}
   const bot=[...full].reverse().find(y=>y>.86*H&&y<.95*H);
   // 크기: 가로는 표 좌우 바깥선 간격, 세로는 아래선(기울거나 끊겨 다른 줄을 잡으면 가로 비율로 대신)
   const yb=Math.min(H-1,top+(T.FH*s|0)),Lc=colsV(G,top,yb,.05*W,.22*W,.4),Rc=colsV(G,top,yb,.78*W,.97*W,.4);
