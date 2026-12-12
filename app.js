@@ -940,18 +940,28 @@ async function addSub(name,pre){const list=subs().map(x=>({...x}));if(list.some(
 async function renameSub(id,name,pre){const list=subs().map(x=>x.id===id?{...x,name,pre}:{...x}),c={...S.cfg,subs:list,subCur:curSubId()};
   if(id===curSubId()&&c.mplan)c.mplan={...c.mplan,company:name,pre:pre||c.mplan.pre};else{const x=list.find(y=>y.id===id);if(x.mplan)x.mplan={...x.mplan,company:name,pre:pre||x.mplan.pre};}
   if(await save(()=>Sec.writeJSON(P.cfg,c),'협력업체 이름을 바꿨습니다.')){S.cfg=c;S.subAdd=S.subRen=false;refresh();}}
+/* 협력업체 삭제: 그 업체 작업일보 · 투입계획 · 시공계획서를 함께 지움 (다른 업체가 같이 쓰는 원본 PDF는 남김) */
+async function delSub(id){const L=subs();if(L.length<2){setStatus('협력업체가 하나뿐이라 지울 수 없습니다. 먼저 다른 업체를 추가하세요.',5000);return;}
+  const x=L.find(y=>y.id===id);if(!x)return;const R=S.repAll[id]||{},nd=Object.keys(R).length;
+  if(!confirm(`「${subLabel(x)}」를 삭제할까요?\n\n이 업체의 작업일보 ${nd}일 · 투입계획 · 시공계획서가 함께 지워지고 되돌릴 수 없습니다.${nd?'\n(옮겨야 할 인원이 있으면 먼저 [기록] 탭에서 다른 업체로 옮기세요.)':''}`))return;
+  if(id===curSubId())await switchSub(L.find(y=>y.id!==id).id);
+  const sb=subs().find(y=>y.id===id)||x,used=new Set();for(const [oid,o] of Object.entries(S.repAll))if(oid!==id)for(const r of Object.values(o))for(const f of repFiles(r))used.add(f.path);
+  const blobs=new Set();for(const r of Object.values(R))for(const f of repFiles(r))if(!used.has(f.path))blobs.add(f.path);if(sb.planDoc?.path)blobs.add(sb.planDoc.path);
+  const c={...S.cfg,subs:subs().filter(y=>y.id!==id).map(y=>({...y}))};
+  const ok=await save(async()=>{await Sec.writeJSON(P.cfg,c);for(const k of Object.keys(R))await Sec.remove(repPath(id,k)).catch(()=>{});for(const b of blobs)await Sec.remove(b).catch(()=>{});},`「${x.name}」를 삭제했습니다.`);
+  if(ok){S.cfg=c;delete S.repAll[id];delete S.draftsBy?.[id];S.subRen=false;refresh();}}
 function subBar(){const L=subs(),cur=curSubId(),n=id=>Object.keys(S.repAll[id]||{}).length;
   const sel=h('select',{'aria-label':'협력업체 고르기',onchange:e=>{const v=e.target.value;if(v==='+'){e.target.value=cur;S.subAdd=true;S.subRen=false;refresh();setTimeout(()=>$('sbNm')?.focus(),0);return;}switchSub(v);}},
     ...L.map(x=>h('option',{value:x.id,text:`${subLabel(x)} · ${n(x.id)}일`,selected:x.id===cur})),h('option',{value:'+',text:'＋ 협력업체 추가…'}));
   const box=h('div',{class:'card subbar'},h('div',{class:'sbrow'},h('b',{text:'협력업체'}),sel,
-    h('button',{class:'ghost',onclick:()=>{S.subAdd=!S.subAdd;S.subRen=false;refresh();setTimeout(()=>$('sbNm')?.focus(),0);}},'＋ 추가'),h('button',{class:'ghost',onclick:()=>{S.subRen=!S.subRen;S.subAdd=false;refresh();}},'이름')));
+    h('button',{class:'ghost',onclick:()=>{S.subAdd=!S.subAdd;S.subRen=false;refresh();setTimeout(()=>$('sbNm')?.focus(),0);}},'＋ 추가'),h('button',{class:'ghost',onclick:()=>{S.subRen=!S.subRen;S.subAdd=false;refresh();}},'이름 · 삭제')));
   if(S.subAdd||S.subRen){const x=S.subRen?curSub():null,nm=h('input',{type:'text',id:'sbNm',maxLength:30,placeholder:'업체명 (예: 성일기계)',value:x?.name||'','aria-label':'업체명'}),
       pr=h('input',{type:'text',id:'sbPre',maxLength:10,list:'sbPreL',placeholder:'공종 (예: 기계)',value:x?.pre||'','aria-label':'공종'});
     const ok=async()=>{const a=nm.value.trim(),b=pr.value.trim();if(!a){nm.focus();return;}if(x)await renameSub(x.id,a,b);else await addSub(a,b);};
     nm.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing)ok();});pr.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing)ok();});
     box.append(h('div',{class:'sbform'},nm,pr,h('datalist',{id:'sbPreL'},...['기계','소방','전기','자동제어','가스','위생','공조'].map(v=>h('option',{value:v}))),
-      h('button',{class:'primary',onclick:ok},x?'저장':'추가'),h('button',{onclick:()=>{S.subAdd=S.subRen=false;refresh();}},'취소')),
-      h('div',{class:'hint2',text:x?'이름을 바꿔도 이 업체의 작업일보는 그대로입니다.':'업체마다 작업일보 · 시공계획서 · 투입계획이 따로 저장됩니다. 추가하면 바로 그 업체로 바뀝니다.'}));}
+      h('button',{class:'primary',onclick:ok},x?'저장':'추가'),h('button',{onclick:()=>{S.subAdd=S.subRen=false;refresh();}},'취소'),x&&subs().length>1?h('button',{class:'ghost danger',style:'margin-left:auto',onclick:()=>delSub(x.id)},'이 업체 삭제'):null),
+      h('div',{class:'hint2',text:x?'이름을 바꿔도 이 업체의 작업일보는 그대로입니다. [이 업체 삭제]는 작업일보 · 계획까지 함께 지웁니다.':'업체마다 작업일보 · 시공계획서 · 투입계획이 따로 저장됩니다. 추가하면 바로 그 업체로 바뀝니다.'}));}
   const pd=planDoc(),mr=Object.keys(MP().rows).sort(),ok=(b,t)=>h('span',{class:'sbst'+(b?' ok':'')},(b?'✓ ':'○ ')+t);
   box.append(h('div',{class:'sbsts'},ok(n(cur)>0,`작업일보 ${n(cur)}일`),ok(!!pd,pd?'시공계획서 있음':'시공계획서 없음'),ok(mr.length>0,mr.length?`투입계획 ${mr.length}개월`:'투입계획 없음')),
     h('div',{class:'hint2',text:`아래 불러오기 · 시공계획서 · 투입계획 · 미리보기는 모두 「${curSub().name}」 것입니다. 위에서 업체를 바꾸면 전부 그 업체 것으로 바뀝니다.`}));
