@@ -680,11 +680,16 @@ async function handleFiles(files){
 }
 
 /* 화면 어디에 PDF를 끌어다 놓아도 작업일보로 불러옴 (잠금 중에는 무시 — 브라우저가 PDF를 열어 앱을 벗어나지 않도록 항상 막음) */
-(function(){let n=0;const ind=$('dropAll');const hasFiles=e=>[...(e.dataTransfer?.types||[])].includes('Files');
-  const show=on=>{ind.hidden=!on;};
-  document.addEventListener('dragenter',e=>{if(!hasFiles(e))return;e.preventDefault();if($('gate').hidden&&!document.querySelector('dialog[open]')){n++;show(true);}});
-  document.addEventListener('dragover',e=>{if(!hasFiles(e))return;e.preventDefault();e.dataTransfer.dropEffect=$('gate').hidden?'copy':'none';});
-  document.addEventListener('dragleave',e=>{if(!hasFiles(e))return;n=Math.max(0,n-1);if(!n)show(false);});
+(function(){let n=0,tm=0;const ind=$('dropAll');const hasFiles=e=>[...(e.dataTransfer?.types||[])].includes('Files');
+  const show=on=>{ind.hidden=!on;if(!on)n=0;};
+  // 끌기를 취소하거나 창 밖 · 다른 칸에 놓아도 안내가 남지 않게: dragover가 0.4초 끊기면 자동으로 숨김
+  const keep=()=>{clearTimeout(tm);tm=setTimeout(()=>show(false),400);};
+  document.addEventListener('dragenter',e=>{if(!hasFiles(e))return;e.preventDefault();if($('gate').hidden&&!document.querySelector('dialog[open]')){n++;show(true);keep();}});
+  document.addEventListener('dragover',e=>{if(!hasFiles(e))return;e.preventDefault();e.dataTransfer.dropEffect=$('gate').hidden?'copy':'none';if(!ind.hidden)keep();});
+  document.addEventListener('dragleave',e=>{if(!hasFiles(e))return;n=Math.max(0,n-1);if(!n||!e.relatedTarget)show(false);});
+  for(const ev of ['dragend','blur'])window.addEventListener(ev,()=>show(false));
+  document.addEventListener('drop',()=>show(false),true);   // 다른 칸이 놓기를 가로채도 안내는 닫음
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!ind.hidden)show(false);});
   document.addEventListener('drop',e=>{if(!hasFiles(e))return;e.preventDefault();n=0;show(false);
     if(!$('gate').hidden||document.querySelector('dialog[open]')||e.defaultPrevented&&e.target.closest&&e.target.closest('.drop'))return;
     const fs=[...(e.dataTransfer.files||[])];if(!fs.length)return;
