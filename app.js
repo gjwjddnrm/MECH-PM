@@ -520,7 +520,7 @@ function lev(a,b){const d=Array.from({length:a.length+1},(_,i)=>[i]);for(let j=1
 const jamo=s=>{const o=[];for(const ch of s){const c=ch.charCodeAt(0)-0xAC00;if(c>=0&&c<11172){o.push('L'+Math.floor(c/588),'V'+Math.floor(c%588/28));if(c%28)o.push('T'+c%28);}else o.push(ch);}return o;};
 const jd=(a,b)=>lev(jamo(a),jamo(b));
 const near=(a,b)=>jd(a,b)<=Math.max(1,Math.round(jamo(b).length*.2));
-const TRADE_VOCAB=['현장대리인','공무','현장소장','전기소장','기계소장','소방소장','설비소장','통신소장','안전관리자','관리자','반장','작업반장','팀장','기공','조공','배관공','용접공','덕트공','보온공','설비공','위생공','전공','전기공','통신공','신호수','보통인부','특별인부','기능공','소방전기','소방기계','소방설비','화기감시자','유도원','기사','인부','양중','배관','덕트','보온','용접','공사부장','공사과장','공사차장','공사팀장','부장','과장','차장','대리','주임'];
+const TRADE_VOCAB=['현장대리인','공무','현장소장','전기소장','기계소장','소방소장','설비소장','통신소장','안전관리자','관리자','반장','작업반장','팀장','기공','조공','배관공','용접공','덕트공','보온공','설비공','위생공','전공','전기공','통신공','신호수','보통인부','특별인부','기능공','소방전기','소방기계','소방설비','화기감시자','유도원','기사','인부','양중','배관','덕트','보온','용접','공사부장','공사과장','공사차장','공사팀장','공무부장','공무과장','공무차장','공무팀장','공무대리','부장','과장','차장','대리','주임'];
 const SUM_HEAD=['공정','전일','금일','누계','합계','소계'];
 // 공종 칸: 이미 쓰는 공종·업체 공종과 비슷하면 그 이름으로 (래기계설비 → 기계설비)
 function fixProc(p,fb){if(!p)return fb||'';const c=[...new Set([curSub()?.pre,...Object.values(S.reports||{}).flatMap(r=>(r.entries||[]).map(e=>e.process)),'기계설비','소방설비','전기설비','통신설비','소방기계','소방전기'].filter(x=>x&&x.length>=2))];
@@ -755,8 +755,12 @@ function personStats(upto,ym){const P={};
 const MKEYS=['CM','MM','EM','MW','EW'];
 const normCoName=s=>String(s||'').replace(/㈜|\(주\)|주식회사|\s/g,'');
 const MP=()=>{const m=S.cfg.mplan||{},sb=curSub();return{company:m.company||sb?.name||'',pre:m.pre||sb?.pre||'소방',rows:m.rows||{}};};
+/* 기계·전기를 나눠 쓰는 건 소방(소방기계/소방전기)뿐 — 기계 · 설비 등 한 공종 업체는 '관리 · 작업' 두 칸 */
+const oneD=()=>MP().pre!=='소방';
+const wkH=()=>oneD()?['작업']:[mLabel('M'),mLabel('E')];
+const wkC=(N,o)=>oneD()?[N((o?.mw||0)+(o?.ew||0))]:[N(o?.mw),N(o?.ew)];
 const mLabel=p=>{if(p==='C')return'공통관리';const pre=MP().pre;return(pre==='소방'?pre:'')+(p==='M'?'기계':'전기');};
-function catOf(e){const g=grpOf(e),t=(e.trade||'')+' '+(e.process||'');
+function catOf(e){const g=grpOf(e),t=(e.trade||'')+' '+(e.process||'');if(oneD())return g==='mgr'?'MM':'MW';
   if(g==='mgr')return(/전기/.test(t)?'E':/기계/.test(t)?'M':'C')+'M';
   return g==='elec'?'EW':'MW';}
 function planMD(ym){const r=MP().rows[ym];const o={CM:0,MM:0,EM:0,MW:0,EW:0};if(!r)return o;const d=Number(r.days)||25;for(const k of MKEYS)o[k]=(Number(r[k.toLowerCase()])||0)*d;return o;}
@@ -815,17 +819,17 @@ function periodSheet(box){const [fm,tm]=periodRange(),f=fm+'-01',t=monthDays(tm)
   let plan=0;const plB={};for(let m=f.slice(0,7);m<=t.slice(0,7);m=ymAdd(m,1)){const md=monthDays(m),pv=sumK(planMD(m),MKEYS);if(!pv)continue;const inD=md.filter(d=>d>=f&&d<=t);plan+=pv*inD.length/md.length;for(const d of inD){const k=keyOf(d);plB[k]=(plB[k]||0)+pv/md.length;}}
   plan=Math.round(plan);const hasPl=plan>0;
   p.append(h('div',{class:'m1info'},h('span',null,h('b',{text:'기간 '}),`${fm} ~ ${tm} (${bkN(fm,tm)}개월)`),h('span',null,h('b',{text:'출역일 '}),`${wd.length}일`),h('span',{text:'단위: 인·일'+(hasPl?' · 계획은 월 계획을 기간 날짜 비율로 나눈 값':'')})));
-  p.append(h('table',{class:'form kpi'},h('thead',null,h('tr',null,...['기간 투입','관리','작업 ('+mLabel('M')+')','작업 ('+mLabel('E')+')','출역일당 평균','최대 투입일',...(hasPl?['기간 계획','투입률']:[])].map(x=>h('th',{text:x})))),
-    h('tbody',null,h('tr',null,h('td',{text:fmt(tot)}),h('td',{text:fmt(T.m)}),h('td',{text:fmt(T.mw)}),h('td',{text:fmt(T.ew)}),h('td',{text:wd.length?(tot/wd.length).toFixed(1):'-'}),h('td',{text:pk?`${pk.slice(5)} · ${fmt(dayT[pk])}명`:'-'}),...(hasPl?[h('td',{text:fmt(plan)}),h('td',{class:rateCls(tot,plan),text:pctTxt(tot,plan)})]:[])))));
-  if(C.length){const t1=h('table',{class:'form sm'},h('thead',null,h('tr',null,...['업체','관리',mLabel('M'),mLabel('E'),'계','출역일수','출역일당 평균','비율'].map(x=>h('th',{text:x})))));
-    t1.append(h('tbody',null,...C.map(r=>h('tr',null,h('td',{text:r.name}),N(r.m),N(r.mw),N(r.ew),N(dTot(r)),N(r.dd),h('td',{class:'num',text:r.dd?(dTot(r)/r.dd).toFixed(1):'-'}),h('td',{class:'num',text:pctTxt(dTot(r),tot)}))),
-      ...(C.length>1?[h('tr',{class:'sum'},h('td',{text:'합계'}),N(T.m),N(T.mw),N(T.ew),N(tot),N(wd.length),h('td',{class:'num',text:wd.length?(tot/wd.length).toFixed(1):'-'}),h('td',{class:'num',text:tot?'100%':'-'}))]:[])));
+  p.append(h('table',{class:'form kpi'},h('thead',null,h('tr',null,...['기간 투입','관리',...(oneD()?['작업']:['작업 ('+mLabel('M')+')','작업 ('+mLabel('E')+')']),'출역일당 평균','최대 투입일',...(hasPl?['기간 계획','투입률']:[])].map(x=>h('th',{text:x})))),
+    h('tbody',null,h('tr',null,h('td',{text:fmt(tot)}),h('td',{text:fmt(T.m)}),...wkC(v=>h('td',{text:fmt(v)}),T),h('td',{text:wd.length?(tot/wd.length).toFixed(1):'-'}),h('td',{text:pk?`${pk.slice(5)} · ${fmt(dayT[pk])}명`:'-'}),...(hasPl?[h('td',{text:fmt(plan)}),h('td',{class:rateCls(tot,plan),text:pctTxt(tot,plan)})]:[])))));
+  if(C.length){const t1=h('table',{class:'form sm'},h('thead',null,h('tr',null,...['업체','관리',...wkH(),'계','출역일수','출역일당 평균','비율'].map(x=>h('th',{text:x})))));
+    t1.append(h('tbody',null,...C.map(r=>h('tr',null,h('td',{text:r.name}),N(r.m),...wkC(N,r),N(dTot(r)),N(r.dd),h('td',{class:'num',text:r.dd?(dTot(r)/r.dd).toFixed(1):'-'}),h('td',{class:'num',text:pctTxt(dTot(r),tot)}))),
+      ...(C.length>1?[h('tr',{class:'sum'},h('td',{text:'합계'}),N(T.m),...wkC(N,T),N(tot),N(wd.length),h('td',{class:'num',text:wd.length?(tot/wd.length).toFixed(1):'-'}),h('td',{class:'num',text:tot?'100%':'-'}))]:[])));
     p.append(h('div',{class:'m1h',text:'업체별 투입'}),t1);}
-  const cols=['월','관리',mLabel('M'),mLabel('E'),'계',...(hasPl?['계획','투입률']:[]),'주요 작업내용'];
+  const cols=['월','관리',...wkH(),'계',...(hasPl?['계획','투입률']:[]),'주요 작업내용'];
   const t2=h('table',{class:'form sm dly'},h('thead',null,h('tr',null,...cols.map(x=>h('th',{text:x})))));
   t2.append(h('tbody',null,...bk.map(k=>{const b=B[k],wk=topN(b.wc,3),pv=Math.round(plB[k]||0);
-      return h('tr',null,h('td',{class:'c num',text:lab(k)}),N(b.m),N(b.mw),N(b.ew),N(dTot(b)),...(hasPl?[N(pv),h('td',{class:'num '+rateCls(dTot(b),pv),text:pctTxt(dTot(b),pv)})]:[]),h('td',{class:'wk',text:wk.join(' · ')+(Object.keys(b.wc).length>3?' 외':'')}));}),
-    h('tr',{class:'sum'},h('td',{text:'합계'}),N(T.m),N(T.mw),N(T.ew),N(tot),...(hasPl?[N(plan),h('td',{class:'num '+rateCls(tot,plan),text:pctTxt(tot,plan)})]:[]),h('td'))));
+      return h('tr',null,h('td',{class:'c num',text:lab(k)}),N(b.m),...wkC(N,b),N(dTot(b)),...(hasPl?[N(pv),h('td',{class:'num '+rateCls(dTot(b),pv),text:pctTxt(dTot(b),pv)})]:[]),h('td',{class:'wk',text:wk.join(' · ')+(Object.keys(b.wc).length>3?' 외':'')}));}),
+    h('tr',{class:'sum'},h('td',{text:'합계'}),N(T.m),...wkC(N,T),N(tot),...(hasPl?[N(plan),h('td',{class:'num '+rateCls(tot,plan),text:pctTxt(tot,plan)})]:[]),h('td'))));
   p.append(h('div',{class:'m1h',text:'월별 투입'}));
   if(bk.length>1){const lb=bk.map(k=>`${k.slice(2,4)}.${k.slice(5)}`),ser=[...(hasPl?[{color:SC.plan,vals:bk.map(k=>Math.round(plB[k]||0))}]:[]),{color:SC.act,vals:bk.map(k=>dTot(B[k]))}];
     p.append(h('div',{class:'hsbox'},barSvg(lb,ser,640,200),lgdP([...(hasPl?[['계획',SC.plan]]:[]),['투입',SC.act]])));}
@@ -851,11 +855,11 @@ function summarySheets(box,ym,show){
     // 그래프 (기존 그대로)
     const {A,D}=mdData(),plCum={},acCum={};for(const k of MKEYS){plCum[k]=0;acCum[k]=0;}const cpl=[],cpA=[],cumP=[],cumA=[];let a1=0,a2=0;
     for(const m of months){const pm=planMD(m),pv=sumK(pm,MKEYS),fut=m>ym,av=fut?0:sumK(A[m],MKEYS);if(!fut)for(const k of MKEYS){plCum[k]+=pm[k];acCum[k]+=A[m]?.[k]||0;}cpl.push(pv);cpA.push(av);cumP.push(a1+=pv);cumA.push(fut?null:(a2+=av));}
-    const lb=months.map(m=>`${m.slice(2,4)}.${m.slice(5)}`),ks3=[['MM','MW'],['EM','EW'],['CM']],dates=Object.keys(D).filter(k=>k<=mEnd).sort();
+    const lb=months.map(m=>`${m.slice(2,4)}.${m.slice(5)}`),ks3=oneD()?[['CM','MM','EM'],['MW','EW']]:[['MM','MW'],['EM','EW'],['CM']],dates=Object.keys(D).filter(k=>k<=mEnd).sort();
     const g=(t,el,lg)=>h('div',{class:'hsbox'},h('div',{class:'hst',text:t}),el,lg);
     const vn=vennSvg(vennCount(dates),1.9);vn.setAttribute('width',330);vn.setAttribute('height',268);
     p.append(h('div',{class:'m1h',text:'그래프'}),h('div',{class:'grf'},
-      g('공정별 누계 계획 vs 투입',barSvg(['M','E','C'].map(mLabel),[{color:SC.plan,vals:ks3.map(k=>sumK(plCum,k))},{color:SC.act,vals:ks3.map(k=>sumK(acCum,k))}],400,230),lgdP([['누계 계획',SC.plan],['누계 투입',SC.act]])),
+      g(oneD()?'관리 · 작업 누계 계획 vs 투입':'공정별 누계 계획 vs 투입',barSvg(oneD()?['관리','작업']:['M','E','C'].map(mLabel),[{color:SC.plan,vals:ks3.map(k=>sumK(plCum,k))},{color:SC.act,vals:ks3.map(k=>sumK(acCum,k))}],400,230),lgdP([['누계 계획',SC.plan],['누계 투입',SC.act]])),
       g('월별 계획 vs 투입',barSvg(lb,[{color:SC.plan,vals:cpl},{color:SC.act,vals:cpA}],400,230),lgdP([['계획',SC.plan],['투입',SC.act]])),
       g('누계 계획 vs 누계 투입',lineSvg(lb,[{color:SC.plan,vals:cumP,dash:'5 3'},{color:SC.act,vals:cumA}],400,230),lgdP([['누계 계획',SC.plan,true],['누계 투입',SC.act]])),
       g('출역일 벤다이어그램',vn,null)));
@@ -864,10 +868,10 @@ function summarySheets(box,ym,show){
   // ---- 기계-2 업체별 일별 투입현황
   if(!show||show==='s2'){for(const c of order.length?order:[{name:mp.company||'-',key:'',days:{}}]){const p=h('div',{class:'paper'});
       p.append(docTitle('기계-2',`${c.name} 일별 투입현황`,`${ym.replace('-','년 ')}월`),info.cloneNode(true));
-      const t=h('table',{class:'form sm dly'},h('thead',null,h('tr',null,...['날짜','요일','관리',mLabel('M'),mLabel('E'),'계','주요 작업내용'].map(x=>h('th',{text:x})))));const tb=h('tbody');const S2={m:0,mw:0,ew:0};
+      const t=h('table',{class:'form sm dly'},h('thead',null,h('tr',null,...['날짜','요일','관리',...wkH(),'계','주요 작업내용'].map(x=>h('th',{text:x})))));const tb=h('tbody');const S2={m:0,mw:0,ew:0};
       for(const k of monthDays(ym)){const d=c.days[k],w=parse(k).getDay(),z=v=>h('td',{class:'num',text:d&&v?fmt(v):''});if(d){S2.m+=d.m;S2.mw+=d.mw;S2.ew+=d.ew;}
-        const wk=d?topN(d.wc,2):[];tb.append(h('tr',{class:w===0?'sun':w===6?'sat':''},h('td',{class:'c num',text:k.slice(5)}),h('td',{class:'c',text:DOW[w]}),z(d?.m),z(d?.mw),z(d?.ew),z(dTot(d)),h('td',{class:'wk',text:wk.join(' · ')+(d&&Object.keys(d.wc).length>2?' 외':'')})));}
-      tb.append(h('tr',{class:'sum'},h('td',{colSpan:2,text:'월계'}),N(S2.m),N(S2.mw),N(S2.ew),N(dTot(S2)),h('td')));t.append(tb);p.append(t);
+        const wk=d?topN(d.wc,2):[];tb.append(h('tr',{class:w===0?'sun':w===6?'sat':''},h('td',{class:'c num',text:k.slice(5)}),h('td',{class:'c',text:DOW[w]}),z(d?.m),...wkC(z,d),z(dTot(d)),h('td',{class:'wk',text:wk.join(' · ')+(d&&Object.keys(d.wc).length>2?' 외':'')})));}
+      tb.append(h('tr',{class:'sum'},h('td',{colSpan:2,text:'월계'}),N(S2.m),...wkC(N,S2),N(dTot(S2)),h('td')));t.append(tb);p.append(t);
       const f=ks=>d=>(ks.includes('CM')?d.m:0)+(ks.includes('MW')?d.mw+d.ew:0);
       const t2=h('table',{class:'form sm'},h('thead',null,h('tr',null,...['구분','당월 계획','당월 투입','당월 투입률','누계 계획','누계 투입','누계 투입률'].map(x=>h('th',{text:x})))));
       t2.append(h('tbody',null,...[['관리',MG],['작업',WK],['계',MKEYS]].map(([lb,ks])=>{const mp_=pl(c,ks,ym,ym),ma=actSum(c,m01,mEnd,f(ks)),cp=pl(c,ks,'',ym),ca=actSum(c,'',mEnd,f(ks));
@@ -883,7 +887,7 @@ function summarySheets(box,ym,show){
     else if(hit.length!==1)p.append(h('div',{class:'p-empty',text:hit.length?`해당 이름이 ${hit.length}명입니다: ${hit.slice(0,12).join(', ')}${hit.length>12?' 외':''}`:'검색 결과가 없습니다.'}));
     else{const nm=hit[0],L=E[nm].sort((a,b)=>a[0]<b[0]?-1:1),cnt=f=>{const o={};for(const [,e] of L){const v=f(e);if(v)o[v]=(o[v]||0)+1;}return topN(o,1)[0]||'-';};
       const byD={};for(const [k,e] of L){(byD[k]=byD[k]||new Set());const w=workOf(e);if(w)byD[k].add(w);}const ds=Object.keys(byD).sort();
-      const g=cnt(e=>catOf(e).endsWith('M')?'관리':'작업 ('+mLabel(catOf(e)==='EW'?'E':'M')+')');
+      const g=cnt(e=>catOf(e).endsWith('M')?'관리':(oneD()?'작업':'작업 ('+mLabel(catOf(e)==='EW'?'E':'M')+')'));
       const t1=h('table',{class:'form sm pinfo'},h('tbody',null,...[['업체',cnt(e=>{const r=(e.company||'').trim();return !r||normCoName(r)===normCoName(mp.company)?mp.company||r:r;})],['직종',cnt(e=>e.trade)],['구분',g],['총누계 출역일수',fmt(ds.length)+'일'],['첫 출역일',ds[0]],['최종 출역일',ds[ds.length-1]]].map(([a,b])=>h('tr',null,h('th',{text:a}),h('td',{text:b||'-'})))));
       const mc={};for(const k of ds)mc[k.slice(0,7)]=(mc[k.slice(0,7)]||0)+1;const ms=[];for(let m=ds[0].slice(0,7);m<=ym&&ms.length<72;m=ymAdd(m,1))ms.push(m);
       const cal=m=>{const [y,mo]=m.split('-').map(Number),n=new Date(y,mo,0).getDate(),st=new Date(y,mo-1,1).getDay(),cells=[];
