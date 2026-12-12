@@ -1031,10 +1031,10 @@ function homeSummaryCard(){const ym=TODAY.slice(0,7),L=subs();
   // 공정 · 협력업체별 누계: 2열 · 이름 + 금일 배지 + 슬림 막대(세로선 = 누계 계획) + 누계/계획 (%) + 주의/초과
   const re=()=>{const c=document.querySelector('.hcard.hsum'),n=homeSummaryCard();if(c&&n)c.replaceWith(n);};
   const st=r=>!r.pl?['계획 없음','c-mute']:!r.cP?['계획 전','c-mute']:r.lv==='bad'?['초과','c-bad']:r.lv==='warn'?['주의','c-warn']:['정상','c-info'];
-  const coRow=r=>{const pc=r.cP?r.cA/r.cP:0,[sl,sc]=st(r);
+  const coRow=r=>{const [sl,sc]=st(r);
     return h('tr',{class:r.lv||'',title:r.lv?`${r.x.name} ${r.msg}`:''},h('td',{class:'cqn'},h('b',{text:r.x.name}),r.x.pre?h('small',{text:` (${r.x.pre})`}):null),
       h('td',{class:'num',text:`${fmt(r.tdA)}명`}),h('td',{class:'num',text:`${fmt(r.mA)} / ${r.mP?fmt(r.mP):'-'}`}),h('td',{class:'num',text:r.cP?`${fmt(r.cA)} / ${fmt(r.cP)}`:`${fmt(r.cA)} / -`}),
-      h('td',{class:'cqbar'},h('div',{class:'cqbw'},h('span',{class:'cqb'},r.cP?h('i',{class:'in',style:`width:${Math.min(100,pc*100).toFixed(1)}%`}):null,r.lv==='warn'&&pc<1?h('i',{class:'pl',style:'left:100%'}):null),h('b',{class:'num',text:r.cP?pctTxt(r.cA,r.cP):'-'}))),
+      h('td',{class:'cqbar',title:r.tot?`누계 ${fmt(r.cA)} / 전체 계획 ${fmt(r.tot)}`:'전체 계획 없음'},h('div',{class:'cqbw'},h('span',{class:'cqb'},r.tot?h('i',{class:'in',style:`width:${Math.min(100,r.cA/r.tot*100).toFixed(1)}%`}):null),h('b',{class:'num',text:r.tot?pctTxt(r.cA,r.tot):'-'}))),
       h('td',{class:'c'},h('span',{class:'chip '+sc,text:sl})));};
   const H=R.filter(r=>r.has),al=H.filter(r=>r.lv).sort((a,b)=>(a.lv==='bad'?0:1)-(b.lv==='bad'?0:1)),F=S_HOME.cqF||'',nTd=H.filter(r=>r.tdA).length;
   const rows=F==='td'?H.filter(r=>r.tdA):F==='al'?al:H;
@@ -1046,7 +1046,7 @@ function homeSummaryCard(){const ym=TODAY.slice(0,7),L=subs();
       h('span',{class:'cqfs'},...(multi?[fb('','전체',H.length),fb('td','금일 투입',nTd),al.length?fb('al','주의 · 초과',al.length,al.some(r=>r.lv==='bad')?'bad':'warn'):null]:[]),h('a',{class:'more',href:'#manpower'},'자세히 +'))),
     h('div',{class:'hsplit'},h('div',{class:'hsg hsbx'},h('div',{class:'hst1'},h('small',{text:base?`금일 투입 (${base.slice(5).replace('-','/')})`:'금일 투입'}),h('b',{class:'num',text:fmt(T.tdA)}),h('small',{text:'명'})),
       h('div',{class:'hsrs'},row('당월',T.mA,T.mP),row('누계',T.cA,T.cP),row('전체 계획',T.cA,T.tot))),
-    H.length?h('div',{class:'cq'},rows.length?h('div',{class:'scroll'},h('table',{class:'cqt'},h('thead',null,h('tr',null,...['협력업체 (공정)','금일','당월 / 계획','누계 / 계획'].map(t=>h('th',{text:t})),h('th',null,'진척률',h('small',{class:'cqhs',text:' (누계 계획 대비)'})),h('th',{text:'상태'}))),h('tbody',null,...rows.map(coRow)))):h('div',{class:'hint2',text:'해당하는 업체가 없습니다.'})):null),
+    H.length?h('div',{class:'cq'},rows.length?h('div',{class:'scroll'},h('table',{class:'cqt'},h('thead',null,h('tr',null,...['협력업체 (공정)','금일','당월 / 계획','누계 / 계획'].map(t=>h('th',{text:t})),h('th',null,'전체 계획 대비',h('small',{class:'cqhs',text:' (누계)'})),h('th',{text:'상태'}))),h('tbody',null,...rows.map(coRow)))):h('div',{class:'hint2',text:'해당하는 업체가 없습니다.'})):null),
     alBox,
     R.some(r=>r.pl)?null:h('div',{class:'hint2',text:'계획을 넣으면 투입률이 나옵니다 (작업일보 → 기록 · 불러오기).'}));}
 /* 시공계획서 PDF — 저장 폴더에 암호화 보관, 인원 투입 계획 쪽을 보며 계획 수량 입력 / 글자로 된 표면 자동으로 읽기 */
