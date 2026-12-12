@@ -1040,10 +1040,38 @@ function chartPlan(cv,nHint){const W=cv.width,H=cv.height,d=cv.getContext('2d',{
   if(!unit)return null;
   const cover=(c,cx)=>hb.filter(b=>b.c===c&&cx>=b.x0-gap&&cx<=b.x1+gap).length;
   return cols.map(({cx,s})=>({cm:cover(3,cx),mm:cover(1,cx),em:cover(2,cx),mw:s&&s.nb>2?Math.round(s.nb/unit):0,ew:s&&s.ng>2?Math.round(s.ng/unit):0}));}
+/* 한 가지 색 세로 막대그래프(월별 일일 인원) 읽기: 가장 많이 쓰인 막대 색 → 막대마다 높이, 왼쪽 눈금 숫자(글자 읽기)로 높이를 인원으로 환산 */
+async function barPlan(cv){const W=cv.width,H=cv.height,d=cv.getContext('2d',{willReadFrequently:true}).getImageData(0,0,W,H).data;
+  const hue=(r,g,b)=>{const mx=Math.max(r,g,b),mn=Math.min(r,g,b);if(mx-mn<45||mx>240)return -1;const c=mx-mn;let h=mx===r?((g-b)/c)%6:mx===g?(b-r)/c+2:(r-g)/c+4;return Math.round(((h*60)+360)%360/15);};
+  const hist=new Int32Array(24);for(let p=0;p<d.length;p+=16){const k=hue(d[p],d[p+1],d[p+2]);if(k>=0)hist[k]++;}
+  const hb=hist.indexOf(Math.max(...hist));if(hist[hb]<W*H/16*.002)return null;
+  const M=new Uint8Array(W*H);for(let i=0,p=0;i<W*H;i++,p+=4){const k=hue(d[p],d[p+1],d[p+2]);M[i]=k>=0&&Math.min(Math.abs(k-hb),24-Math.abs(k-hb))<=1?1:0;}
+  const cnt=new Int32Array(W);for(let x=0;x<W;x++){let k=0;for(let y=0;y<H;y++)k+=M[y*W+x];cnt[x]=k;}
+  const runs=[];let s0=-1;for(let x=0;x<=W;x++){const on=x<W&&cnt[x]>H*.004;if(on&&s0<0)s0=x;if(!on&&s0>=0){if(x-s0>W*.004)runs.push([s0,x-1]);s0=-1;}}
+  if(runs.length<3)return null;
+  const med=a=>{const t=[...a].sort((x,y)=>x-y);return t[t.length>>1];};
+  // 막대 = 그 줄에서 가장 긴 연속 구간(아래 표의 같은 색 글자는 빼고)
+  const bars=runs.map(([a,b])=>{const cx=(a+b)>>1;let top=-1,bot=-1,st=-1;for(let y=0;y<=H;y++){const on=y<H&&M[y*W+cx];if(on&&st<0)st=y;if(!on&&st>=0){if(y-1-st>bot-top){top=st;bot=y-1;}st=-1;}}return{a,b,cx,top,bot,w:b-a};});
+  const bw=med(bars.map(b=>b.w)),base=med(bars.map(b=>b.bot));
+  const B=bars.filter(b=>Math.abs(b.w-bw)<=bw*.4&&Math.abs(b.bot-base)<=Math.max(3,H*.004));if(B.length<3)return null;
+  const pitch=med(B.slice(1).map((b,i)=>b.cx-B[i].cx));if(!(pitch>bw))return null;
+  // 눈금 숫자: 첫 막대 왼쪽 띠를 글자 읽기
+  const x1=Math.max(0,B[0].a-pitch*.3|0),x0=Math.max(0,x1-Math.round(W*.08)),yT=Math.max(0,Math.min(...B.map(b=>b.top))-Math.round(H*.06)),yB=Math.min(H,base+Math.round(H*.02));
+  const strip=document.createElement('canvas');strip.width=(x1-x0)*2;strip.height=(yB-yT)*2;const sc=strip.getContext('2d');sc.fillStyle='#fff';sc.fillRect(0,0,strip.width,strip.height);sc.drawImage(cv,x0,yT,x1-x0,yB-yT,0,0,strip.width,strip.height);
+  const w=await ocrWorker();let pts=[];try{await w.setParameters({tessedit_pageseg_mode:'11',tessedit_char_whitelist:'0123456789'});
+    const {data}=await w.recognize(strip,{},{blocks:true});
+    for(const bl of data.blocks||[])for(const pa of bl.paragraphs||[])for(const ln of pa.lines||[])for(const wd of ln.words||[]){const t=(wd.text||'').trim();if(/^\d{1,4}$/.test(t))pts.push({v:+t,y:yT+(wd.bbox.y0+wd.bbox.y1)/4});}}finally{await w.terminate();}
+  // 값 = k × (밑선 - y): 눈금마다 k를 구해 가운데 값(잘못 읽은 숫자 하나는 무시)
+  const ks=pts.filter(q=>q.v>0&&base-q.y>4).map(q=>q.v/(base-q.y));if(ks.length<2)return null;const k=med(ks);
+  const okN=ks.filter(x=>Math.abs(x-k)/k<.08).length;if(okN<2)return null;
+  const N=Math.round((B[B.length-1].cx-B[0].cx)/pitch)+1;if(N<2||N>96)return null;
+  const vals=[...Array(N)].map((_,i)=>{const cx=B[0].cx+i*pitch,b=B.find(z=>Math.abs(z.cx-cx)<pitch*.4);return b?Math.max(0,Math.round((base-b.top)*k)):0;});
+  return vals;}
 /* 첫 달 · 근무일수: 그림 글자 읽기(OCR) */
 async function chartMeta(cv){const w=await ocrWorker();try{const {data}=await w.recognize(cv);const t=(data.text||'').replace(/\s+/g,' ');
-    const m=t.match(/(20\d\d)\s*[.\-년]\s*(\d{1,2})\s*\.?\s*월?\s*[~∼～\-]\s*(20\d\d)\s*[.\-년]\s*(\d{1,2})/),dd=t.match(/근무\s*일\s*수?\s*(\d{2})/);
-    return{start:m&&+m[2]>=1&&+m[2]<=12?`${m[1]}-${pad(+m[2])}`:null,end:m&&+m[4]>=1&&+m[4]<=12?`${m[3]}-${pad(+m[4])}`:null,days:dd&&+dd[1]>=15&&+dd[1]<=31?+dd[1]:null};}
+    const m=t.match(/(20\d\d)\s*[.\-년]\s*(\d{1,2})\s*\.?\s*월?\s*[~∼～\-]\s*(20\d\d)\s*[.\-년]\s*(\d{1,2})/),dd=t.match(/근무\s*일\s*수?\s*(\d{2})/)||t.match(/월\s*(\d{2})\s*일\s*기준/);
+    const all=[...t.matchAll(/(20\d\d)\s*[.\-년]\s*(\d{1,2})(?!\d)/g)].map(x=>`${x[1]}-${pad(+x[2])}`).filter(v=>+v.slice(5)>=1&&+v.slice(5)<=12).sort(),st0=all[0]||null;
+    return{start:m&&+m[2]>=1&&+m[2]<=12?`${m[1]}-${pad(+m[2])}`:st0,end:m&&+m[4]>=1&&+m[4]<=12?`${m[3]}-${pad(+m[4])}`:null,days:dd&&+dd[1]>=15&&+dd[1]<=31?+dd[1]:null};}
   finally{w.terminate();}}
 function planDocCard(){const d=planDoc();
   const fi=h('input',{type:'file',accept:'application/pdf,.pdf',hidden:true,onchange:e=>{const f=e.target.files[0];e.target.value='';savePlanDoc(f);}});
@@ -1058,6 +1086,10 @@ function planDocCard(){const d=planDoc();
       const rows=planFromLines(lines,by),ks=Object.keys(rows).sort();
       if(ks.length){fill(rows);msg.textContent=`${n}쪽 글자 표에서 ${ks.length}개월(${ks[0]} ~ ${ks[ks.length-1]})을 읽었어요. 아래 칸에서 확인하고 [저장]을 누르세요.`;return;}
       msg.textContent='그림으로 된 표를 읽는 중… (10~30초)';const pc=await pageCanvas(n);let meta={};try{meta=await chartMeta(pc);}catch(e){}
+      if(oneD()){const vals=await barPlan(pc).catch(e=>{console.error(e);return null;});
+        if(vals){const ta=$('dpTa'),D=meta.days||22,st=meta.start||Object.keys(S.cfg.mplan?.rows||{}).sort()[0]||(S.cfg.start||TODAY).slice(0,7),rows={};vals.forEach((v,i)=>rows[ymAdd(st,i)]={cm:0,mm:0,em:0,mw:v,ew:0,days:D});
+          const dIn=$('dpDays');if(dIn)dIn.value=D;if(ta){ta.value=dailyText(rows,D);ta.dispatchEvent(new Event('input'));ta.scrollIntoView({block:'center'});}
+          msg.textContent=`${n}쪽 막대그래프에서 ${vals.length}개월(${st} ~ ${ymAdd(st,vals.length-1)})을 읽었어요 · 최대 ${Math.max(...vals)}명 · 월 ${D}일 기준. `+(meta.start?'':'⚠ 그래프에서 첫 달을 찾지 못했어요. 첫 줄의 달이 맞는지 확인해 주세요. ')+'아래 표의 연인원이 계획서와 같은지 확인하고 [저장]을 누르세요.';return;}}
       const nH=meta.start&&meta.end&&meta.end>=meta.start?(+meta.end.slice(0,4)-+meta.start.slice(0,4))*12+(+meta.end.slice(5)-+meta.start.slice(5))+1:0,cols=chartPlan(pc,nH);
       if(!cols){msg.textContent=`${n}쪽에서 인원 막대그래프를 찾지 못했어요. 보면서 아래 칸에 옮겨 적어 주세요.`;return;}
       const first=Object.keys(S.cfg.mplan?.rows||{}).sort()[0],st=meta.start||first||(S.cfg.start||TODAY).slice(0,7),days=meta.days||25;
@@ -1097,7 +1129,7 @@ function dailyText(rows,D){const ks=Object.keys(rows).sort(),out=[];for(let i=0;
     out.push(`${ks[i]}${j>i?'~'+ks[j]:''}\t${v}${dd!==D?'\t'+dd:''}`);i=j+1;}return out.join('\n');}
 function dailyPlanCard(){const mp=MP(),ks0=Object.keys(mp.rows).sort();let D=ks0.length?(mp.rows[ks0[0]].days||22):22,rows={...mp.rows};
   const ta=h('textarea',{id:'dpTa',rows:8,style:'width:100%;font-family:var(--mono);font-size:12.5px',placeholder:'월(또는 기간)  일일 인원  [근무일]\n2026-09~2027-04  2\n2027-05~2027-06  5\n2027-07  11\n…'});ta.value=dailyText(rows,D);
-  const dIn=h('input',{type:'number',min:1,max:31,value:D,style:'width:64px','aria-label':'월 근무일'});
+  const dIn=h('input',{type:'number',id:'dpDays',min:1,max:31,value:D,style:'width:64px','aria-label':'월 근무일'});
   const info=h('div',{class:'dpinfo'});
   const apply=()=>{D=Math.min(31,Math.max(1,Math.round(+dIn.value)||22));rows=parseDaily(ta.value,D);const ks=Object.keys(rows).sort();info.replaceChildren();
     if(!ks.length){info.append(h('div',{class:'hint2',text:'아직 계획이 없습니다. 위 칸에 월과 일일 인원을 적어 주세요.'}));return;}
