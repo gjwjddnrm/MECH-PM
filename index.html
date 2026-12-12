@@ -450,8 +450,9 @@ li.iss1 .itx{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowr
 .hsum{container-type:inline-size} .hsplit{display:grid;gap:12px;align-items:start}
 @container (min-width:760px){.hsplit{grid-template-columns:minmax(0,4.2fr) minmax(0,5.8fr);gap:14px}.hsplit .hsbx{grid-template-columns:1fr;gap:10px;padding:10px 12px}.hsplit .hst1{grid-auto-flow:column;justify-content:start;align-items:baseline;gap:8px;padding:6px 10px}.hsplit .hst1 b{font-size:24px}
   .hsplit .hsr{grid-template-columns:54px 92px minmax(0,1fr) 48px;font-size:12px}.hsplit .cq{margin-top:0}.hsplit .cqt td{height:30px}.hsplit .cqt td.cqbar{min-width:70px}.hsplit .cqt td,.hsplit .cqt th{padding-left:4px;padding-right:4px}.hsplit .cqhs{display:none}.hsplit .cqt td.cqn small{display:none}}
-.paper.s3p{display:flex;flex-direction:column} .s3mon{flex:1;display:flex;flex-direction:column;gap:6px;margin-top:18px;border-top:2px solid #0b1f8a;padding-top:4px} .s3mon .pchart{width:100%;height:auto} .s3cn{font-size:10.5px;color:#5d6678;margin-bottom:4px}
-table.form.s3mt{table-layout:fixed;width:100%;margin-top:4px} .s3mt th,.s3mt td{text-align:center;padding:4px 2px;font-size:10.5px} .s3mt td.num{text-align:center} .s3mt th:first-child{width:62px} .s3mt th.cur{background:#0b1f8a;color:#fff} .s3mt td.b{font-weight:700}
+.paper.s3p{display:flex;flex-direction:column} .s3mon{flex:1;display:flex;flex-direction:column;gap:6px;margin-top:16px;border-top:2px solid #0b1f8a;padding-top:4px} .paper.s3p .s3grid{grid-template-columns:minmax(0,220px) minmax(0,1fr)} .paper.s3p .s3grid .pchart{width:100%;height:auto}
+table.s3g{width:100%;border-collapse:collapse;table-layout:fixed;font-size:9.5px} .s3g th,.s3g td{border:1px solid #c9d0dc;height:var(--rh);padding:0;text-align:center} .s3g thead th{background:#f1f3f8;font-weight:600;height:18px} .s3g th:first-child{width:44px;background:#f1f3f8} .s3g thead th:nth-last-child(-n+2){width:34px} .s3g td.num{font-family:var(--mono);font-size:10px}
+.s3g td.sun,.s3g td.sat{background:#f6f7fa} .s3g td.on{background:#0b1f8a} .s3g td.x{background:repeating-linear-gradient(45deg,#fff 0 3px,#eceff4 3px 5px)} .s3g tr.cur th:first-child{background:#0b1f8a;color:#fff} .s3g td.b{font-weight:700}
 </style>
 <style id="pageSize">@page{size:A4 portrait;margin:12mm}@page land{size:A4 landscape;margin:12mm}</style>
 </head>
@@ -564,6 +565,6 @@ table.form.s3mt{table-layout:fixed;width:100%;margin-top:4px} .s3mt th,.s3mt td{
 <script src="lib/pdf.worker.min.js?v=feabdf3097" integrity="sha384-SnzOobpRMLXZ52iJvZm/C0fYw0OQemTXzTjIsdsfMcrCtCEe9qgzxTd3RSklO5x2" crossorigin="anonymous"></script>
 <script src="sec.js?v=102c355231" integrity="sha384-xodPhcAuU/GMNut6pfoSCVIyyyD0SBdwfj5/w2vvqrQHIImWcvxQVADo9dwL8rZT" crossorigin="anonymous"></script>
 <script src="meeting.js?v=02c10e436f" integrity="sha384-i1zXOXsdf6xt77TksyG6lE0FEaPsYnU3PDOUvINTFfSH9N+KDKjYuFUhoMl0Qrha" crossorigin="anonymous"></script>
-<script src="app.js?v=593f8a8417" integrity="sha384-QsgPZxtfmVuqpSL7Z/CmuOwN9I5G6yCSEknJXjBxy81tbMyA4OarsIUahciM9qFF" crossorigin="anonymous"></script>
+<script src="app.js?v=f0540391a0" integrity="sha384-XbNe7lvY2EC66oab/CsEobBgL0O8d5ytmnWWXNQe5F8Tk49i5lBNpdw7m7h02ZCJ" crossorigin="anonymous"></script>
 </body>
 </html>

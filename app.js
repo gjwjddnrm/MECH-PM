@@ -915,21 +915,19 @@ function summarySheets(box,ym,show){
       const g=cnt(e=>catOf(e).endsWith('M')?'관리':(oneD()?'작업':'작업 ('+mLabel(catOf(e)==='EW'?'E':'M')+')'));
       const t1=h('table',{class:'form sm pinfo'},h('tbody',null,...[['업체',cnt(e=>{const r=(e.company||'').trim();return !r||normCoName(r)===normCoName(mp.company)?mp.company||r:r;})],['직종',cnt(e=>e.trade)],['구분',g],['총누계 출역일수',fmt(ds.length)+'일'],['첫 출역일',ds[0]],['최종 출역일',ds[ds.length-1]]].map(([a,b])=>h('tr',null,h('th',{text:a}),h('td',{text:b||'-'})))));
       const mc={};for(const k of ds)mc[k.slice(0,7)]=(mc[k.slice(0,7)]||0)+1;const ms=[];for(let m=ds[0].slice(0,7);m<=ym&&ms.length<72;m=ymAdd(m,1))ms.push(m);
-      const cal=m=>{const [y,mo]=m.split('-').map(Number),n=new Date(y,mo,0).getDate(),st=new Date(y,mo-1,1).getDay(),cells=[];
-        for(const w of '일월화수목금토')cells.push(h('i',{class:'pcw',text:w}));for(let i=0;i<st;i++)cells.push(h('i'));
-        for(let d=1;d<=n;d++){const k=`${m}-${String(d).padStart(2,'0')}`,on=byD[k],dw=(st+d-1)%7;cells.push(h('i',{class:'pcd'+(on?' on':'')+(dw===0?' sun':dw===6?' sat':''),title:on?`${k} ${[...on].join(' · ')||''}`:'',text:String(d)}));}
-        return h('div',{class:'pcal'+(m===ym?' cur':'')},h('div',{class:'pch'},h('b',{text:`${m.slice(0,4)}.${m.slice(5)}`}),h('span',{text:`${mc[m]||0}일`})),h('div',{class:'pcg'},...cells));};
-      // 위: 인적사항 + 최근 6개월 달력 / 아래: 월별 출역일수 · 누계 (그래프 + 표) — A4 한 장을 채움
-      const cm=ms.slice(-6);let acc=0;const MR=ms.map(m=>{acc+=mc[m]||0;return{m,n:mc[m]||0,c:acc};});
-      p.classList.add('s3p');
-      p.append(h('div',{class:'s3grid'},h('div',null,t1,h('div',{class:'hint2',text:'● 출역일 · 날짜에 마우스를 올리면 작업내용'})),
-          h('div',null,ms.length>6?h('div',{class:'s3cn',text:`최근 6개월 (전체 ${ms.length}개월은 아래 월별 표)`}):null,h('div',{class:'pcals'},...cm.map(cal)))),
-        h('div',{class:'s3mon'},h('div',{class:'m1h',text:`월별 출역 현황 (${ms[0].replace('-','.')} ~ ${ms[ms.length-1].replace('-','.')})`}),
-          monDaysSvg(MR,700,MR.length<=12?360:MR.length<=24?300:MR.length<=36?250:200),lgdP([['월 출역일수',SC.act],['누계 출역일수',SC.elec]]),
-          ...Array.from({length:Math.ceil(MR.length/12)},(_,b)=>{const R=MR.slice(b*12,b*12+12);
-            const pad=Array(12-R.length).fill(0);return h('table',{class:'form sm s3mt'},h('tbody',null,h('tr',null,h('th',{text:'월'}),...R.map(r=>h('th',{class:r.m===ym?'cur':'',text:(r.m.endsWith('-01')||r===R[0]?r.m.slice(2,4)+'.':'')+r.m.slice(5)})),...pad.map(()=>h('th'))),
-              h('tr',null,h('th',{text:'출역일수'}),...R.map(r=>h('td',{class:'num',text:r.n?String(r.n):'-'})),...pad.map(()=>h('td'))),
-              h('tr',null,h('th',{text:'누계'}),...R.map(r=>h('td',{class:'num b',text:String(r.c)})),...pad.map(()=>h('td')))));})));}
+      // 위: 인적사항 + 월별 그래프 / 아래: 출역 현황표 (줄 = 월, 칸 = 1~31일, 일수 · 누계) — 기간이 길어져도 모양은 그대로
+      // 표 줄: 공기(착공~준공) 전체 — 없으면 첫 출역 달부터 12개월 이상. 40개월 넘으면 조회월이 들어간 40개월. 앞으로의 달은 빈칸
+      let a0=(S.cfg.start||'').slice(0,7),a1=(S.cfg.end||'').slice(0,7);if(!/^\d{4}-\d\d$/.test(a0)||a0>ms[0])a0=ms[0];if(!/^\d{4}-\d\d$/.test(a1)||a1<ym)a1=[ym,ymAdd(a0,11)].sort().pop();
+      let GM=[];for(let m=a0;m<=a1&&GM.length<120;m=ymAdd(m,1))GM.push(m);if(GM.length>40){const iy=Math.max(0,GM.indexOf(ym));const st=Math.max(0,Math.min(GM.length-40,iy-39+Math.min(39,GM.length-1-iy)));GM=GM.slice(st,st+40);}
+      let acc=Object.entries(mc).reduce((a,[m,n])=>m<GM[0]?a+n:a,0);const MR=GM.map(m=>{const fut=m>ym;if(!fut)acc+=mc[m]||0;return{m,n:mc[m]||0,c:fut?null:acc,fut};});
+      const CR=MR.filter(r=>!r.fut),rh=Math.max(12,Math.min(40,Math.floor(510/MR.length)));p.classList.add('s3p');
+      const grid=h('table',{class:'s3g',style:`--rh:${rh}px`},h('thead',null,h('tr',null,h('th',{text:'월'}),...Array.from({length:31},(_,i)=>h('th',{text:String(i+1)})),h('th',{text:'일수'}),h('th',{text:'누계'}))),
+        h('tbody',null,...MR.map(r=>{const [y,mo]=r.m.split('-').map(Number),n=new Date(y,mo,0).getDate();
+          return h('tr',{class:r.m===ym?'cur':''},h('th',{text:`${r.m.slice(2,4)}.${r.m.slice(5)}`}),...Array.from({length:31},(_,i)=>{const d=i+1;if(d>n)return h('td',{class:'x'});const k=`${r.m}-${String(d).padStart(2,'0')}`,dw=new Date(y,mo-1,d).getDay(),on=byD[k];
+            return h('td',{class:(on?'on':'')+(dw===0?' sun':dw===6?' sat':''),title:on?`${k} ${[...on].join(' · ')}`:''});}),h('td',{class:'num',text:r.fut?'':r.n?String(r.n):'-'}),h('td',{class:'num b',text:r.fut?'':String(r.c)}));})));
+      p.append(h('div',{class:'s3grid'},h('div',null,t1,h('div',{class:'hint2',text:'■ 출역일 · 칸에 마우스를 올리면 그날 작업내용'})),
+          h('div',null,h('div',{class:'m1h',text:'월별 출역일수 · 누계'}),monDaysSvg(CR,470,230),lgdP([['월 출역일수',SC.act],['누계 출역일수',SC.elec]]))),
+        h('div',{class:'s3mon'},h('div',{class:'m1h',text:`출역 현황표 (${MR[0].m.replace('-','.')} ~ ${MR[MR.length-1].m.replace('-','.')}${GM[0]>a0?' · 앞 달은 누계에 포함':''})`}),grid));}
     box.append(h('div',{class:'paper-wrap'},p));}
 }
 /* 당월 출역 달력: 날짜마다 총인원 + 관리 · 작업 (소방은 관리 · 기계 · 전기) */
