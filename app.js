@@ -1041,7 +1041,7 @@ function homeSummaryCard(){const ym=TODAY.slice(0,7),L=subs();
       h('span',{class:'cqfs'},...(multi?[fb('','전체',H.length),fb('td','금일 투입',nTd),al.length?fb('al','주의 · 초과',al.length,al.some(r=>r.lv==='bad')?'bad':'warn'):null]:[]),h('a',{class:'more',href:'#manpower'},'자세히 +'))),
     h('div',{class:'hsplit'},h('div',{class:'hsg hsbx'},h('div',{class:'hst1'},h('small',{text:base?`금일 투입 (${base.slice(5).replace('-','/')})`:'금일 투입'}),h('b',{class:'num',text:fmt(T.tdA)}),h('small',{text:'명'})),
       h('div',{class:'hsrs'},row('당월',T.mA,T.mP),row('누계',T.cA,T.cP),row('전체 계획',T.cA,T.tot))),
-    multi?h('div',{class:'cq'},rows.length?h('div',{class:'scroll'},h('table',{class:'cqt'},h('thead',null,h('tr',null,...['협력업체 (공정)','금일','당월','누계 / 계획'].map(t=>h('th',{text:t})),h('th',null,'진척률',h('small',{class:'cqhs',text:' (누계 계획 대비)'})),h('th',{text:'상태'}))),h('tbody',null,...rows.map(coRow)))):h('div',{class:'hint2',text:'해당하는 업체가 없습니다.'})):null),
+    H.length?h('div',{class:'cq'},rows.length?h('div',{class:'scroll'},h('table',{class:'cqt'},h('thead',null,h('tr',null,...['협력업체 (공정)','금일','당월','누계 / 계획'].map(t=>h('th',{text:t})),h('th',null,'진척률',h('small',{class:'cqhs',text:' (누계 계획 대비)'})),h('th',{text:'상태'}))),h('tbody',null,...rows.map(coRow)))):h('div',{class:'hint2',text:'해당하는 업체가 없습니다.'})):null),
     alBox,
     R.some(r=>r.pl)?null:h('div',{class:'hint2',text:'계획을 넣으면 투입률이 나옵니다 (작업일보 → 기록 · 불러오기).'}));}
 /* 시공계획서 PDF — 저장 폴더에 암호화 보관, 인원 투입 계획 쪽을 보며 계획 수량 입력 / 글자로 된 표면 자동으로 읽기 */
