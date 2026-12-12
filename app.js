@@ -768,7 +768,7 @@ function personStats(upto,ym){const P={};
     if(k.startsWith(ym)){p.m++;const w=workOf(e);if(w)p.wc[w]=(p.wc[w]||0)+1;}}}
   for(const p of Object.values(P)){const gk=topN(p.gc,5);p.g=gk.includes('mgr')&&p.gc.mgr*2>=p.cum?'mgr':gk[0]||'etc';p.trade=topN(p.tc,1)[0]||'';const w=topN(p.wc,2);p.works=w.join(' · ')+(Object.keys(p.wc).length>2?' 외':'');}
   return P;}
-/* ===== 요약 양식 (투입인원 관리 A4: 1.요약 · 2.월별 · 3.벤다이어그램) =====
+/* ===== 요약 양식 (투입인원 관리 A4: 1.요약 · 2.월별 · 3.출역 달력) =====
    구분 = 공정(기계 · 전기 · 공통관리) × (관리 · 작업). 단위 M/D(인·일). 계획 = 월 인원 × 월 근무일 */
 const MKEYS=['CM','MM','EM','MW','EW'];
 const normCoName=s=>String(s||'').replace(/㈜|\(주\)|주식회사|\s/g,'');
@@ -874,16 +874,14 @@ function summarySheets(box,ym,show){
     // 그래프 (기존 그대로)
     const {A,D}=mdData(),plCum={},acCum={};for(const k of MKEYS){plCum[k]=0;acCum[k]=0;}const cpl=[],cpA=[],cumP=[],cumA=[];let a1=0,a2=0;
     for(const m of months){const pm=planMD(m),pv=sumK(pm,MKEYS),fut=m>ym,av=fut?0:sumK(A[m],MKEYS);if(!fut)for(const k of MKEYS){plCum[k]+=pm[k];acCum[k]+=A[m]?.[k]||0;}cpl.push(pv);cpA.push(av);cumP.push(a1+=pv);cumA.push(fut?null:(a2+=av));}
-    const lb=months.map(m=>`${m.slice(2,4)}.${m.slice(5)}`),ks3=dly()?[MKEYS]:oneD()?[['CM','MM','EM'],['MW','EW']]:[['MM','MW'],['EM','EW'],['CM']],dates=Object.keys(D).filter(k=>k<=mEnd).sort();
+    const lb=months.map(m=>`${m.slice(2,4)}.${m.slice(5)}`),ks3=dly()?[MKEYS]:oneD()?[['CM','MM','EM'],['MW','EW']]:[['MM','MW'],['EM','EW'],['CM']];
     const g=(t,el,lg)=>h('div',{class:'hsbox'},h('div',{class:'hst',text:t}),el,lg);
-    // 소방(기계 · 전기 나눔)만 벤다이어그램, 한 공종 업체는 당월 일별 관리 · 작업 인원
-    const vn=oneD()?dayCal(ym,D)
-      :(()=>{const v=vennSvg(vennCount(dates),1.9);v.setAttribute('width',330);v.setAttribute('height',268);return v;})();
+    const vn=dayCal(ym,D);
     p.append(h('div',{class:'m1h',text:'그래프'}),h('div',{class:'grf'},
       g(dly()?'누계 계획 vs 투입':oneD()?'관리 · 작업 누계 계획 vs 투입':'공정별 누계 계획 vs 투입',barSvg(dly()?['전체']:oneD()?['관리','작업']:['M','E','C'].map(mLabel),[{color:SC.plan,vals:ks3.map(k=>sumK(plCum,k))},{color:SC.act,vals:ks3.map(k=>sumK(acCum,k))}],400,230),lgdP([['누계 계획',SC.plan],['누계 투입',SC.act]])),
       g('월별 계획 vs 투입',barSvg(lb,[{color:SC.plan,vals:cpl},{color:SC.act,vals:cpA}],400,230,1,lb.length>12),lgdP([['계획',SC.plan],['투입',SC.act]])),
       g('누계 계획 vs 누계 투입',lineSvg(lb,[{color:SC.plan,vals:cumP,dash:'5 3'},{color:SC.act,vals:cumA}],400,230),lgdP([['누계 계획',SC.plan,true],['누계 투입',SC.act]])),
-      oneD()?g(`${+ym.slice(5)}월 출역 달력 (명)`,vn,null):g('출역일 벤다이어그램',vn,null)));
+      g(`${+ym.slice(5)}월 출역 달력 (명)`,vn,null)));
     p.append(h('div',{class:'p-note',text:'※ 단위 인·일: 1명이 하루 나오면 1 (계획 = 그달 인원 × 근무일). 투입률이 100%를 넘어 계획을 초과하면 빨강. 관리/작업, 기계/전기 구분은 직종 글자로 자동 분류 (소장·대리인·공무 → 관리, 전기·전공 → 전기).'}));
     box.append(h('div',{class:'paper-wrap'},p));}
   // ---- 기계-2 업체별 일별 투입현황
@@ -919,20 +917,12 @@ function summarySheets(box,ym,show){
       p.append(h('div',{class:'s3grid'},h('div',null,t1,h('div',{class:'hint2',text:'● 출역일 · 날짜에 마우스를 올리면 작업내용'})),h('div',{class:'pcals'},...ms.map(cal))));}
     box.append(h('div',{class:'paper-wrap'},p));}
 }
-/* 당월 출역 달력: 날짜마다 총인원 + 관리 · 작업 (한 공종 업체용) */
+/* 당월 출역 달력: 날짜마다 총인원 + 관리 · 작업 (소방은 관리 · 기계 · 전기) */
 function dayCal(ym,D){const [y,mo]=ym.split('-').map(Number),n=new Date(y,mo,0).getDate(),st=new Date(y,mo-1,1).getDay(),cells=[];let T=0,ON=0;
   for(const w of '일월화수목금토')cells.push(h('i',{class:'dch'+(w==='일'?' sun':w==='토'?' sat':''),text:w}));for(let i=0;i<st;i++)cells.push(h('i'));
   for(let d=1;d<=n;d++){const k=`${ym}-${String(d).padStart(2,'0')}`,f=D[k],m=f?.m||0,w=(f?.mw||0)+(f?.ew||0),t=m+w,dw=(st+d-1)%7;T+=t;if(t)ON++;
-    cells.push(h('i',{class:'dcd'+(t?' on':'')+(dw===0?' sun':dw===6?' sat':'')+(k===TODAY?' td':''),title:t?`${k} 관리 ${m}명 · 작업 ${w}명`:''},h('em',{text:String(d)}),t?h('b',{text:String(t)}):null,t?h('small',{text:w?`관${m}·작${w}`:`관${m}`}):null));}
+    cells.push(h('i',{class:'dcd'+(t?' on':'')+(dw===0?' sun':dw===6?' sat':'')+(k===TODAY?' td':''),title:t?(oneD()?`${k} 관리 ${m}명 · 작업 ${w}명`:`${k} 관리 ${m}명 · ${mLabel('M')} ${f?.mw||0}명 · ${mLabel('E')} ${f?.ew||0}명`):''},h('em',{text:String(d)}),t?h('b',{text:String(t)}):null,t?h('small',{text:oneD()?(w?`관${m}·작${w}`:`관${m}`):[['관',m],['기',f?.mw||0],['전',f?.ew||0]].filter(x=>x[1]).map(x=>x[0]+x[1]).join('·')}):null));}
   return h('div',{class:'dcal'},h('div',{class:'dcg'},...cells),h('div',{class:'dcs',text:`출역 ${ON}일 · 연인원 ${fmt(T)}명 · 하루 평균 ${ON?(T/ON).toFixed(1):0}명`}));}
-function vennSvg(R,fs=1){const nM=R.m+R.mk+R.me+R.mke,nK=R.k+R.mk+R.ke+R.mke,nE=R.e+R.me+R.ke+R.mke;
-  const W=640,Hh=520,g=sv('svg',{class:'pchart venn',viewBox:`0 0 ${W} ${Hh}`,width:W,height:Hh,role:'img','aria-label':'출역일 벤다이어그램'});
-  const C=[[250,200,SC.mgr],[390,200,SC.act],[320,320,SC.elec]],r=150;
-  for(const [x,y,c] of C)g.append(sv('circle',{cx:x,cy:y,r,fill:c,'fill-opacity':.16,stroke:c,'stroke-width':2}));
-  g.append(sv('text',{class:'vt',x:150,y:36,'text-anchor':'middle','font-size':16*fs,'font-weight':700,fill:'#3b4150'},(fs>1?'관리 ':'관리인원 출역일 ')+nM),sv('text',{x:490,y:36,'text-anchor':'middle','font-size':16*fs,'font-weight':700,fill:SC.act},fs>1?`기계 ${nK}`:`${mLabel('M')} 작업일 ${nK}`),sv('text',{x:320,y:500,'text-anchor':'middle','font-size':16*fs,'font-weight':700,fill:SC.elec},fs>1?`전기 ${nE}`:`${mLabel('E')} 작업일 ${nE}`));
-  const num=(x,y,v)=>g.append(sv('text',{class:'vn',x,y,'text-anchor':'middle','font-size':24*fs,'font-weight':700,fill:'#1b2233'},fmt(v)));
-  num(190,170,R.m);num(450,170,R.k);num(320,410,R.e);num(320,165,R.mk);num(245,300,R.me);num(395,300,R.ke);num(320,250,R.mke);return g;}
-const vennCount=dates=>{const {D}=mdData(),R={m:0,k:0,e:0,mk:0,me:0,ke:0,mke:0};for(const k of dates){const f=D[k];if(!f)continue;const key=(f.m>0?'m':'')+(f.mw>0?'k':'')+(f.ew>0?'e':'');if(key)R[key]++;}return R;};
 /* 홈: 투입인원 요약 (기계-1~3 내용을 한 카드에) */
 /* 협력업체 고르기 · 추가 · 이름 바꾸기 */
 async function switchSub(id){if(id===curSubId())return;await flushAllSaves().catch(()=>{});
@@ -968,8 +958,8 @@ function subBar(){const L=subs(),cur=curSubId(),n=id=>Object.keys(S.repAll[id]||
     const ok=async()=>{const a=nm.value.trim(),b=pr.value.trim();if(!a){nm.focus();return;}if(x)await renameSub(x.id,a,b);else await addSub(a,b);};
     nm.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing)ok();});pr.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing)ok();});
     box.append(h('div',{class:'sbform'},nm,pr,h('datalist',{id:'sbPreL'},...['기계','소방','전기','자동제어','가스','위생','공조'].map(v=>h('option',{value:v}))),
-      h('button',{class:'primary',onclick:ok},x?'저장':'추가'),h('button',{onclick:()=>{S.subAdd=S.subRen=false;refresh();}},'취소'),x&&subs().length>1?h('button',{class:'ghost danger',style:'margin-left:auto',onclick:()=>delSub(x.id)},'이 업체 삭제'):null),
-      h('div',{class:'hint2',text:x?'이름을 바꿔도 이 업체의 작업일보는 그대로입니다. [이 업체 삭제]는 작업일보 · 계획까지 함께 지웁니다.':'업체마다 작업일보 · 시공계획서 · 투입계획이 따로 저장됩니다. 추가하면 바로 그 업체로 바뀝니다.'}));}
+      h('button',{class:'primary',onclick:ok},x?'저장':'추가'),x?(subs().length>1?h('button',{class:'danger',title:'이 업체와 작업일보 · 계획을 함께 삭제',onclick:()=>delSub(x.id)},'삭제'):null):h('button',{onclick:()=>{S.subAdd=S.subRen=false;refresh();}},'취소')),
+      h('div',{class:'hint2',text:x?'이름을 바꿔도 이 업체의 작업일보는 그대로입니다. [삭제]는 작업일보 · 계획까지 함께 지웁니다. 닫으려면 위 [이름 · 삭제]를 다시 누르세요.':'업체마다 작업일보 · 시공계획서 · 투입계획이 따로 저장됩니다. 추가하면 바로 그 업체로 바뀝니다.'}));}
   const pd=planDoc(),mr=Object.keys(MP().rows).sort(),ok=(b,t)=>h('span',{class:'sbst'+(b?' ok':'')},(b?'✓ ':'○ ')+t);
   box.append(h('div',{class:'sbsts'},ok(n(cur)>0,`작업일보 ${n(cur)}일`),ok(!!pd,pd?'시공계획서 있음':'시공계획서 없음'),ok(mr.length>0,mr.length?`투입계획 ${mr.length}개월`:'투입계획 없음')),
     h('div',{class:'hint2',text:`아래 불러오기 · 시공계획서 · 투입계획 · 미리보기는 모두 「${curSub().name}」 것입니다. 위에서 업체를 바꾸면 전부 그 업체 것으로 바뀝니다.`}));
