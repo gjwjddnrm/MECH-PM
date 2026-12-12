@@ -774,11 +774,11 @@ const sumK=(o,ks)=>ks.reduce((a,k)=>a+(o?.[k]||0),0);
 const pctTxt=(a,b)=>b?`${(a/b*100).toFixed(1)}%`:'-';
 const rateCls=(a,b)=>b&&a>b?'lo':'';   // 빨강 = 계획 초과일 때만
 const SC={plan:'#b9c2d6',act:'#1f4fd1',mgr:'#7a8599',mech:'#1f4fd1',elec:'#e07b16'};
-function barSvg(cats,series,W,H,fs=1){const L=40*fs,R=10,T=18,B=30*fs,ph=H-T-B,vmax=Math.max(10,...series.flatMap(s=>s.vals)),step=[1,2,5,10,20,25,50,100,200,250,500,1000,2000,2500,5000].find(s=>vmax/s<=5)||Math.ceil(vmax/5),ymax=Math.ceil(vmax/step)*step,y=v=>T+ph-v/ymax*ph;
+function barSvg(cats,series,W,H,fs=1,over=false){const L=40*fs,R=10,T=18,B=30*fs,ph=H-T-B,vmax=Math.max(10,...series.flatMap(s=>s.vals)),step=[1,2,5,10,20,25,50,100,200,250,500,1000,2000,2500,5000].find(s=>vmax/s<=5)||Math.ceil(vmax/5),ymax=Math.ceil(vmax/step)*step,y=v=>T+ph-v/ymax*ph;
   const g=sv('svg',{class:'pchart',viewBox:`0 0 ${W} ${H}`,width:W,height:H});
   for(let v=0;v<=ymax;v+=step)g.append(sv('line',{x1:L,x2:W-R,y1:y(v),y2:y(v),stroke:v?'#e3e6ee':'#8a93a6','stroke-width':1}),sv('text',{x:L-5,y:y(v)+3.5,'text-anchor':'end','font-size':9*fs,fill:'#5d6678'},fmt(v)));
-  const slot=(W-L-R)/cats.length,bw=Math.min(34,slot*.8/series.length);
-  cats.forEach((c,i)=>{const x0=L+i*slot+(slot-bw*series.length)/2;series.forEach((s,j)=>{const v=s.vals[i]||0,x=x0+j*bw;g.append(sv('rect',{x:x+1,y:y(v),width:bw-2,height:Math.max(0,y(0)-y(v)),fill:s.color}));
+  const slot=(W-L-R)/cats.length,bw=Math.min(34,slot*.8/(over?1:series.length));
+  cats.forEach((c,i)=>{const x0=L+i*slot+(slot-bw*(over?1:series.length))/2;series.forEach((s,j)=>{const v=s.vals[i]||0,sh=over?bw*j*.25:0,x=over?x0+sh:x0+j*bw;g.append(sv('rect',{x:x+(over&&j?0:1),y:y(v),width:Math.max(1,bw-2*sh-(over&&j?0:2)),height:Math.max(0,y(0)-y(v)),fill:s.color}));
       if(cats.length<=12&&v)g.append(sv('text',{x:x+bw/2,y:y(v)-3,'text-anchor':'middle','font-size':8.5*fs,fill:'#1b2233'},fmt(v)));});
     if(cats.length<=12||i%Math.max(3,Math.ceil(cats.length*34*fs/(W-L-R)))===0)g.append(sv('text',{x:L+i*slot+slot/2,y:H-B+12,'text-anchor':'middle','font-size':9*fs,fill:'#1b2233'},c));});
   return g;}
@@ -863,7 +863,7 @@ function summarySheets(box,ym,show){
       :(()=>{const v=vennSvg(vennCount(dates),1.9);v.setAttribute('width',330);v.setAttribute('height',268);return v;})();
     p.append(h('div',{class:'m1h',text:'그래프'}),h('div',{class:'grf'},
       g(dly()?'누계 계획 vs 투입':oneD()?'관리 · 작업 누계 계획 vs 투입':'공정별 누계 계획 vs 투입',barSvg(dly()?['전체']:oneD()?['관리','작업']:['M','E','C'].map(mLabel),[{color:SC.plan,vals:ks3.map(k=>sumK(plCum,k))},{color:SC.act,vals:ks3.map(k=>sumK(acCum,k))}],400,230),lgdP([['누계 계획',SC.plan],['누계 투입',SC.act]])),
-      g('월별 계획 vs 투입',barSvg(lb,[{color:SC.plan,vals:cpl},{color:SC.act,vals:cpA}],400,230),lgdP([['계획',SC.plan],['투입',SC.act]])),
+      g('월별 계획 vs 투입',barSvg(lb,[{color:SC.plan,vals:cpl},{color:SC.act,vals:cpA}],400,230,1,lb.length>12),lgdP([['계획',SC.plan],['투입',SC.act]])),
       g('누계 계획 vs 누계 투입',lineSvg(lb,[{color:SC.plan,vals:cumP,dash:'5 3'},{color:SC.act,vals:cumA}],400,230),lgdP([['누계 계획',SC.plan,true],['누계 투입',SC.act]])),
       oneD()?g(`당월 일별 투입 인원 (${+ym.slice(5)}월)`,vn,lgdP([['관리',SC.mgr],['작업',SC.act]])):g('출역일 벤다이어그램',vn,null)));
     p.append(h('div',{class:'p-note',text:'※ 단위 인·일: 1명이 하루 나오면 1 (계획 = 그달 인원 × 근무일). 투입률이 100%를 넘어 계획을 초과하면 빨강. 관리/작업, 기계/전기 구분은 직종 글자로 자동 분류 (소장·대리인·공무 → 관리, 전기·전공 → 전기).'}));
@@ -1156,6 +1156,8 @@ function dailyPlanCard(){const mp=MP(),ks0=Object.keys(mp.rows).sort();let D=ks0
     if(!ks.length){info.append(h('div',{class:'hint2',text:'아직 계획이 없습니다. 위 칸에 월과 일일 인원을 적어 주세요.'}));return;}
     const md=m=>dailyOf(rows[m])*rows[m].days,tot=ks.reduce((a,m)=>a+md(m),0),mx=Math.max(...ks.map(m=>dailyOf(rows[m])));
     info.append(h('div',{class:'hint2',text:`${ks.length}개월 (${ks[0]} ~ ${ks[ks.length-1]}) · 최대 ${mx}명 · 연인원 ${fmt(tot)} 인·일`}));
+    const nz=ks.filter(m=>dailyOf(rows[m])>0),gap=ks.filter(m=>!dailyOf(rows[m])&&m>nz[0]&&m<nz[nz.length-1]);
+    if(gap.length)info.append(h('div',{class:'p-warn',text:`⚠ 공사 기간 중간에 계획 0명인 달이 ${gap.length}개 있습니다 (${dailyText(Object.fromEntries(gap.map(m=>[m,rows[m]])),D).split('\n').map(l=>l.split(/\s+/)[0]).join(', ')}). 실제로 쉬는 달이 아니라면 잘못 읽힌 값입니다 — 위 칸에서 인원을 고치고 [저장]을 누르거나, 시공계획서를 다시 불러와 주세요.`}));
     info.append(h('div',{class:'dpchart'},barSvg(ks.map(m=>String(+m.slice(5))),[{color:'#2e8b67',vals:ks.map(m=>dailyOf(rows[m]))}],Math.max(420,ks.length*22),200)));
     const ys=[...new Set(ks.map(m=>m.slice(0,4)))],t=h('table',{class:'form sm'});
     const rng=y=>{const ms=ks.filter(m=>m.startsWith(y));return `${y}.${ms[0].slice(5)}–${ms[ms.length-1].slice(5)}`;},dr=ms=>{const v=ms.map(m=>dailyOf(rows[m])),b=v[v.length-1],lo=Math.min(...v),hi=Math.max(...v);return lo===hi?`${lo}명`:b>=v[0]?`${lo}–${hi}명`:`${hi}–${b}명`;};   // 늘어나는 해는 최소–최대, 줄어드는 해는 최대–마지막
