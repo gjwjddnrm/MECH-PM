@@ -45,6 +45,14 @@ const curSub=()=>subs().find(x=>x.id===curSubId());
 const preOf=x=>x?.pre||(x?.id===SUB0?'소방':'');
 function foreignPre(e,sb){const own=preOf(sb),p=String(e?.process||'').trim();if(!own||!p||p.startsWith(own))return'';
   return [...new Set(['소방',...subs().map(preOf)].filter(Boolean))].find(x=>x!==own&&p.startsWith(x))||'';}
+/* 불러온 작업일보가 어느 협력업체 것인지: {s,why} 확실 · {ask:공종,many} 모름 · null 지금 업체 그대로 */
+function guessSub(fn,ents,cur){const L=subs(),nf=normCoName(fn).replace(/\.pdf$/i,'');
+  const byName=L.filter(x=>x.name&&nf.includes(normCoName(x.name)));if(byName.length===1)return{s:byName[0],why:'파일 이름'};
+  const ps=ents.map(e=>String(e.process||'').trim()).filter((p,i)=>p&&(ents[i].name||'').trim());if(!ps.length)return null;
+  const fit=x=>{const p=preOf(x);return p?ps.filter(q=>q.startsWith(p)).length:0;};if(fit(cur)*2>=ps.length)return null;
+  const pres=[...new Set(['소방','기계','전기',...L.map(preOf)].filter(Boolean))],top=pres.map(p=>[p,ps.filter(q=>q.startsWith(p)).length]).sort((a,b)=>b[1]-a[1])[0];
+  if(!top||top[1]*2<ps.length)return null;const c=L.filter(x=>preOf(x)===top[0]);
+  return c.length===1?{s:c[0],why:`공정 「${top[0]}」`}:{ask:top[0],many:c.length>1};}
 const subLabel=x=>`${x.name}${x.pre?` (${x.pre})`:''}`;
 async function loadAll(){
   S.cfg=(await Sec.readJSON(P.cfg))||{};
@@ -664,19 +672,23 @@ async function handleFiles(files){
     }catch(e){console.error(e);msgs.push(`${f.name}: ${e.message||'읽지 못했습니다.'}`);}
   }
   progMsg(msgs.join(' / '));
-  // 다른 공종(소방 등) 작업일보를 엉뚱한 협력업체에 넣는 것 막기
-  {const sb=curSub(),fresh=S.drafts.filter(d=>!d.saved),byF={};
-    for(const d of fresh){const k=d.fileName||'';const o=byF[k]=byF[k]||{ds:[],n:0,f:0,pre:{}};o.ds.push(d);for(const e of d.entries||[]){if(!(e.name||'').trim())continue;o.n++;const fp=foreignPre(e,sb);if(fp){o.f++;o.pre[fp]=(o.pre[fp]||0)+1;}}}
-    for(const [fn,o] of Object.entries(byF)){const other=subs().find(x=>x.id!==sb.id&&x.name&&fn.includes(x.name)&&!fn.includes(sb.name));
-      if(!(o.n&&o.f*2>=o.n)&&!other)continue;const fp=Object.keys(o.pre).sort((a,b)=>o.pre[b]-o.pre[a])[0];
-      const why=o.f?`공정이 「${fp}」인 인원이 ${o.f}명`:`파일 이름에 「${other.name}」`;
-      if(!confirm(`「${fn}」은(는) 다른 업체 작업일보로 보입니다 (${why}).\n지금 고른 협력업체는 「${subLabel(sb)}」입니다.\n\n그래도 ${sb.name}에 넣을까요?\n[취소]를 누르면 읽은 내용을 버립니다. 위 [협력업체]에서 맞는 업체를 고른 뒤 다시 넣어 주세요.`)){
-        S.drafts=S.drafts.filter(d=>!o.ds.includes(d));added-=o.ds.length;msgs.push(`${fn}: 넣지 않았습니다 (다른 업체 작업일보)`);}}
-    progMsg(msgs.join(' / '));}
+  // 파일마다 맞는 협력업체를 찾아 그 업체에 저장 (지금 고른 업체와 달라도): ① 파일 이름에 업체명 ② 공정 글자가 업체 공종(소방 · 기계 …)과 맞음
+  const sb0=curSub(),fresh0=S.drafts.filter(d=>!d.saved),byF={},route=[];
+  for(const d of fresh0)(byF[d.fileName||'']=byF[d.fileName||'']||[]).push(d);
+  for(const [fn,ds] of Object.entries(byF)){const g=guessSub(fn,ds.flatMap(d=>d.entries||[]),sb0);
+    if(g?.s&&g.s.id!==sb0.id){route.push({s:g.s,ds,fn,why:g.why});continue;}
+    if(g?.ask&&!confirm(`「${fn}」은(는) 「${g.ask}」 작업일보로 보이는데, 그 공종의 협력업체가 ${g.many?'여러 곳이라 고를 수 없습니다':'없습니다'}.\n지금 고른 「${subLabel(sb0)}」에 넣을까요?\n[취소]를 누르면 넣지 않습니다. 위 [협력업체]에서 맞는 업체를 고르거나 추가한 뒤 다시 넣어 주세요.`)){
+      S.drafts=S.drafts.filter(d=>!ds.includes(d));added-=ds.length;msgs.push(`${fn}: 넣지 않았습니다`);}}
+  for(const r of route){S.drafts=S.drafts.filter(d=>!r.ds.includes(d));}
   // 읽은 내용은 바로 저장 (확인 목록에 남겨 두고, 고치면 자동 저장)
-  if(added){const fresh=S.drafts.filter(d=>!d.saved&&d.date);let i=0;for(const d of fresh){progMsg(`저장 중… ${++i}/${fresh.length}`);await storeDraft(d);}progMsg(msgs.join(' / '));}
+  const storeAll=async()=>{const fresh=S.drafts.filter(d=>!d.saved&&d.date);let i=0;for(const d of fresh){progMsg(`저장 중… ${++i}/${fresh.length}`);await storeDraft(d);}};
+  if(added)await storeAll();
+  for(const r of route){await switchSub(r.s.id);for(const d of r.ds){d.company=r.s.name;for(const e of d.entries||[])if((e.name||'').trim())e.company=r.s.name;}S.drafts.push(...r.ds);await storeAll();
+    msgs.push(`「${r.fn}」은(는) ${r.why}을(를) 보고 「${r.s.name}」 작업일보로 넣었습니다`);}
+  progMsg(msgs.join(' / '));
   if(added>1){const fd=S.drafts.find(d=>d.date);if(fd)S.month=fd.date.slice(0,7);openTab('load');setStatus(`${added}개 날짜를 읽어 저장했습니다. [확인 목록]에서 노란·빨간 표시를 확인하세요.`,7000);}
   else if(added){S.curD=S.drafts[S.drafts.length-1];if(S.curD.date)S.month=S.curD.date.slice(0,7);openTab('direct');setStatus('작업일보를 읽어 저장했습니다. 고치면 자동 저장됩니다.',5000);}else refresh();
+  if(route.length)setStatus('↪ '+route.map(r=>`${r.fn} → 「${r.s.name}」 (${r.why})`).join(' · ')+' 로 자동 분류해 저장했습니다. 지금 화면은 '+route[route.length-1].s.name+'입니다.',10000);
 }
 
 /* 화면 어디에 PDF를 끌어다 놓아도 작업일보로 불러옴 (잠금 중에는 무시 — 브라우저가 PDF를 열어 앱을 벗어나지 않도록 항상 막음) */
