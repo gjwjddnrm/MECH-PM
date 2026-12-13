@@ -386,6 +386,7 @@ const NOT_NAME=new Set(['합계','소계','누계','총계','성명','이름','�
 const LABEL_WORDS=new Set(['담당자','작업자','근로자','관리자','감독자','참석자','확인자','작성자','점검자','책임자','교육자','미분류','현장관리','안전관리','작업공종','작업구간','출력인원','작업내용','작업장소','작업일자','작업시간','교육내용','교육시간','교육장소','위험요인','안전대책','전기소장','기계소장','현장소장','현장대리','대리인','공무','소장','작업명','협력사','협력업체']);
 const LABEL_RE=/^[가-힣]{2}(공종|구간|인원|내용|소장|장소|일자|일시|시간|위치|번호|사항|요인|대책|관리|교육|일지|명단|대리|책임|담당)$/;
 const isLabel=s=>LABEL_WORDS.has(s)||LABEL_RE.test(s);
+const TITLE_RE=/^[가-힣]{1,3}(부장|차장|과장|소장|대리|주임|사원|이사|상무|전무|대표|반장|팀장|기사|서류|일지|교육|점검|회의)$/;   // 직급 · 서류 낱말 (공사부장 · 공무차장 · 각종서류 …)
 const TRADE_RE=/(배관공|용접공|덕트공|보온공|조공|반장|기공|팀장|기능공|설비공|위생공|신호수|양중|보통인부|특별인부|용접|배관|덕트|보온)/;
 function findDate(text,fileName){
   const tryRe=(s)=>{let m=s.match(/(20\d{2})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})/);if(m)return `${m[1]}-${pad(m[2])}-${pad(m[3])}`;
@@ -401,7 +402,7 @@ async function readPdf(file){
     rows.sort((a,b)=>b.y-a.y);rows.forEach(r=>{r.items.sort((a,b)=>a.x-b.x);r.text=r.items.map(i=>i.s).join(' ');});pages.push(rows);pg.cleanup();}
   pages.doc=doc;return pages;}
 function parsePage(rows){
-  const entries=[];const isName=s=>/^[가-힣]{2,4}$/.test(s)&&!NOT_NAME.has(s)&&!isLabel(s)&&!PROC_WORDS.some(w=>s.includes(w))&&!TRADE_RE.test(s);
+  const entries=[];const isName=s=>/^[가-힣]{2,4}$/.test(s)&&!NOT_NAME.has(s)&&!isLabel(s)&&!PROC_WORDS.some(w=>s.includes(w))&&!TRADE_RE.test(s)&&!TITLE_RE.test(s);
   const procOf=s=>{const w=PROC_WORDS.find(w=>s.includes(w));return w?s.replace(/\s/g,'').slice(0,12):'';};
   const gongsuOf=s=>{const m=s.match(/^(\d(?:\.\d{1,2})?)$/);if(!m)return null;const v=Number(m[1]);return v>0&&v<=3?v:null;};
   // 1) 머리줄(성명) 기준 열 맞추기
@@ -427,8 +428,8 @@ function parsePage(rows){
   let carry='';
   for(const r of rows){if(/합\s*계|소\s*계|총\s*계|누\s*계/.test(r.text))continue;
     const p=r.items.map(i=>i.s.replace(/\s/g,'')).find(s=>procOf(s)&&!TRADE_RE.test(s));if(p)carry=p;
-    for(const it of r.items){const s=it.s.replace(/\s/g,'');if(!isName(s))continue;
-      const tr=(r.items.map(i=>i.s).find(x=>TRADE_RE.test(x))||'').replace(/\s/g,'');
+    for(const it of r.items){const s=it.s.replace(/\s/g,'');if(!isName(s)||entries.some(e=>e.name===s))continue;
+      const tr=(r.items.map(i=>i.s.replace(/\s/g,'')).find(x=>TRADE_RE.test(x)||TITLE_RE.test(x))||'');
       const gs=r.items.map(i=>gongsuOf(i.s)).find(v=>v!=null);
       entries.push({name:s,process:p||carry||'',trade:tr,gongsu:gs??1,count:1});}}
   return{entries,how:'줄 단위 이름 찾기'};
@@ -539,7 +540,10 @@ const SUM_HEAD=['공정','전일','금일','누계','합계','소계'];
 // 공종 칸: 이미 쓰는 공종·업체 공종과 비슷하면 그 이름으로 (래기계설비 → 기계설비)
 function fixProc(p,fb){if(!p)return fb||'';const c=[...new Set([curSub()?.pre,...Object.values(S.reports||{}).flatMap(r=>(r.entries||[]).map(e=>e.process)),'기계설비','소방설비','전기설비','통신설비','소방기계','소방전기'].filter(x=>x&&x.length>=2))];
   if(c.includes(p))return p;const inc=c.filter(x=>p.includes(x)).sort((a,b)=>b.length-a.length)[0];if(inc)return inc;
-  let best=p,bd=99;for(const x of c){const d=jd(p,x);if(d<bd){bd=d;best=x;}}return bd<=Math.max(2,jamo(best).length*.35)?best:(fb||p);}
+  let best=p,bd=99;for(const x of c){const d=jd(p,x);if(d<bd){bd=d;best=x;}}if(bd<=Math.max(2,jamo(best).length*.35))return best;
+  if(fb)return fb;if(oneD()){const cnt={};for(const r of Object.values(S.reports||{}))for(const e of r.entries||[])if(e.process)cnt[e.process]=(cnt[e.process]||0)+1;   // 한 공종 업체: 못 맞추면 이 업체가 늘 쓰는 공정으로
+    const top=topN(cnt,1)[0];const pre=curSub()?.pre||'';return top||(pre?(pre.endsWith('설비')?pre:pre+'설비'):p);}
+  return p;}
 function fixTrade(t){t=hangul(t);if(!t)return t;
   const c=t.replace(/ /g,'');if(TRADE_VOCAB.includes(c))return c;   // '공 무'처럼 띄어 쓴 직종
   if(c.length<=3){const ds=TRADE_VOCAB.map(v=>[jd(c,v),v]).sort((a,b)=>a[0]-b[0]);if(ds[0][0]<=2&&ds[1][0]>ds[0][0])return ds[0][1];}
@@ -663,6 +667,10 @@ async function handleFiles(files){
       // 날짜별로 쪽을 묶음
       const byDate={};let lastDate=findDate('',f.name);
       const pgIdx={};pages.forEach((rows,pi)=>{const t=rows.map(r=>r.text).join('\n');const d=findDate(t,'')||lastDate;lastDate=d;(byDate[d]=byDate[d]||[]).push(rows);(pgIdx[d]=pgIdx[d]||[]).push(pi);});
+      const allTxt=pages.map(rows=>rows.map(r=>r.text).join(' ')).join(' ');
+      if(/TBM|교육\s*일지/i.test(allTxt)&&!pages.some(rows=>parsePage(rows).how.startsWith('표'))){let ds=null;
+        try{ds=await readScanned(f,pages.doc,progMsg);}catch(e){console.error(e);}
+        if(ds&&ds.length){ds.sort((a,b)=>(a.date||'9').localeCompare(b.date||'9'));S.drafts.push(...ds);added+=ds.length;pages.doc.destroy();continue;}}
       const nDates=Object.keys(byDate).length;pages.doc.destroy();
       for(const [d,pgs] of Object.entries(byDate)){let entries=[],how='';
         for(const rows of pgs){const r=parsePage(rows);entries=entries.concat(r.entries);how=r.how;}
@@ -680,6 +688,7 @@ async function handleFiles(files){
     if(g?.ask&&!confirm(`「${fn}」은(는) 「${g.ask}」 작업일보로 보이는데, 그 공종의 협력업체가 ${g.many?'여러 곳이라 고를 수 없습니다':'없습니다'}.\n지금 고른 「${subLabel(sb0)}」에 넣을까요?\n[취소]를 누르면 넣지 않습니다. 위 [협력업체]에서 맞는 업체를 고르거나 추가한 뒤 다시 넣어 주세요.`)){
       S.drafts=S.drafts.filter(d=>!ds.includes(d));added-=ds.length;msgs.push(`${fn}: 넣지 않았습니다`);}}
   for(const r of route){S.drafts=S.drafts.filter(d=>!r.ds.includes(d));}
+  if(curSubId()!==SUB0)for(const d of S.drafts.filter(d=>!d.saved&&!route.some(r=>r.ds.includes(d)))){d.company=sb0.name;for(const e of d.entries||[])if((e.name||'').trim()&&!foreignPre(e,sb0))e.company=sb0.name;}   // 협력업체 칸 채우기
   // 읽은 내용은 바로 저장 (확인 목록에 남겨 두고, 고치면 자동 저장)
   const storeAll=async()=>{const fresh=S.drafts.filter(d=>!d.saved&&d.date);let i=0;for(const d of fresh){progMsg(`저장 중… ${++i}/${fresh.length}`);await storeDraft(d);}};
   if(added)await storeAll();
