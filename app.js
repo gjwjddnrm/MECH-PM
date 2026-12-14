@@ -1602,7 +1602,7 @@ function renderChrome(){const m=cur();$('topTitle').textContent=m.title;$('topSu
 function renderWork(){const m=cur();const tabId=S.tab[m.id]||m.tabs[0].id;const tabs=$('tabs');tabs.replaceChildren();
   for(const t of m.tabs)tabs.append(h('button',{role:'tab','aria-selected':String(t.id===tabId),onclick:()=>openTab(t.id)},t.label));
   const pane=h('div',{class:'pane'});
-  if(Sec.mode()==='idb')pane.append(h('div',{class:'warnbox'},h('span',null,'이 브라우저는 폴더 저장을 지원하지 않아 브라우저 안에 저장 중입니다. 엣지나 크롬에서 열면 PC 폴더에 저장됩니다. 그 전까지는 [보안 설정 → 암호화 백업]을 자주 만들어 주세요.')));
+  if(Sec.mode()==='idb')pane.append(h('div',{class:'warnbox'},h('span',null,Sec.mobile()?'휴대폰에서는 이 기기 브라우저 안에 암호화해서 저장합니다. PC 폴더 자료와는 따로 관리되니 [보안 설정 → 암호화 백업]을 자주 만들어 두세요.':'브라우저 안에 암호화해서 저장 중입니다. PC 폴더에 저장하려면 PC의 엣지·크롬에서 여세요. 그 전까지는 [보안 설정 → 암호화 백업]을 자주 만들어 주세요.')));
   (m.tabs.find(t=>t.id===tabId)||m.tabs[0]).render(pane);$('panes').replaceChildren(pane);}
 function renderPreviewOnly(){const box=$('preview');const kid=document.activeElement?.id,keep=kid==='pvP'&&kid;box.replaceChildren();cur().preview(box);fitPapers();if(keep&&$(keep)){const s=$(keep);s.focus();s.setSelectionRange(s.value.length,s.value.length);}}
 function refresh(){const a=document.activeElement;const fid=a&&a.id&&$('panes').contains(a)?a.id:null;
@@ -1695,16 +1695,18 @@ function gate(kind,note){
   const box=$('gateBox');box.replaceChildren();$('gate').hidden=false;
   const brand=h('div',{class:'brand',style:'border:0;padding:0'},h('div',{class:'logo'},icon('i-pipe')),h('div',null,h('b',null,'기계공사 관리'),h('span',null,'기계설비 공정 관리 플랫폼')));
   const msg=h('p',{class:'gmsg',role:'status','aria-live':'polite',text:note||''});
-  const foot=h('p',{class:'gfoot',text:'🔒 모든 자료는 이 컴퓨터 안에만 암호화(AES-256)되어 저장되고, 외부 서버로 전송되지 않아요.'});
+  const foot=h('p',{class:'gfoot',text:'🔒 모든 자료는 이 기기 안에만 암호화(AES-256)되어 저장되고, 외부 서버로 전송되지 않아요.'});
   const busy=(btn,on,label)=>{btn.disabled=on;if(label)btn.textContent=label;};
   const pwInput=(id,ac)=>h('input',{type:'password',id,autocomplete:ac,required:true,maxLength:128});
   if(kind==='unsupported'){box.append(brand,h('h2',null,'이 브라우저에서는 열 수 없어요'),h('p',null,'암호화 기능을 쓸 수 없는 환경입니다. 엣지나 크롬 최신 버전에서 https 주소로 열어 주세요.'),foot);return;}
   if(kind==='folder'){
     const b=h('button',{class:'primary'},'저장 폴더 선택');
-    b.onclick=async()=>{try{await Sec.pickFolder();afterFolder();}catch(e){if(e.name!=='AbortError')msg.textContent='폴더에 쓰기 권한을 받지 못했습니다. 다시 눌러 주세요.';}};
+    const ib=h('button',{class:'sub'},'이 기기 브라우저에 저장');
+    ib.onclick=async()=>{if(!confirm('폴더 대신 이 기기의 브라우저 안에 암호화해서 저장합니다.\n· 다른 기기(PC 폴더)와 자료가 공유되지 않습니다.\n· 브라우저 사이트 데이터를 지우면 함께 지워지니 [보안 설정 → 암호화 백업]을 자주 만들어 주세요.\n계속할까요?'))return;await Sec.useBrowser();afterFolder();};
+    b.onclick=async()=>{try{await Sec.pickFolder();afterFolder();}catch(e){if(e.name!=='AbortError')msg.textContent='이 브라우저는 폴더에 쓰기 권한을 주지 않습니다. 다시 눌러도 안 되면 [이 기기 브라우저에 저장]을 누르세요.';}};
     box.append(brand,h('h2',null,'저장 폴더를 선택하세요'),h('p',null,'작업일보·공정·이슈 기록과 원본 PDF가 고른 폴더 안에 암호화된 파일로 쌓입니다.'),
       h('ol',null,h('li',null,'예: ',h('code',null,'D:\\기계공사관리'),' 처럼 빈 폴더를 하나 만들어 두세요.'),h('li',null,'아래 버튼으로 그 폴더를 고르고, 브라우저가 묻는 ',h('b',null,'파일 수정 허용'),'을 눌러 주세요.'),h('li',null,'다음 화면에서 비밀번호를 정합니다.')),
-      h('div',{class:'btns'},b),msg,foot);return;}
+      h('div',{class:'btns'},b,ib),msg,foot);return;}
   if(kind==='reconnect'){
     const b=h('button',{class:'primary'},'폴더 다시 연결'),o=h('button',{class:'sub'},'다른 폴더 선택');
     b.onclick=async()=>{try{if(await Sec.reconnect())afterFolder();else msg.textContent='허용해야 기록을 읽고 쓸 수 있습니다.';}catch(e){msg.textContent='연결하지 못했습니다. [다른 폴더 선택]으로 폴더를 다시 골라 주세요.';}};

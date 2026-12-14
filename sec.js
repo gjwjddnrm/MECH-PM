@@ -21,7 +21,8 @@
   var TAB_LOCK = "mech-pm-tab";
   var te = new TextEncoder(), td = new TextDecoder();
   var subtle = window.crypto && window.crypto.subtle;
-  var hasFS = "showDirectoryPicker" in window;
+  var MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "") || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent || ""));
+  var hasFS = "showDirectoryPicker" in window && !MOBILE;   // 휴대폰 브라우저는 폴더 쓰기 권한이 불안정 → 브라우저 내부(암호화) 저장
 
   var KEY = null;            // 메모리에만 있는 자료 키 (추출 불가)
   var mode = "none";         // "fs" = 내 PC 폴더, "idb" = 브라우저 내부(폴더 기능이 없는 브라우저)
@@ -100,7 +101,7 @@
   /* ---------------- 저장 폴더 연결 ---------------- */
   async function connect(){
     if(!subtle) return "unsupported";
-    if(!hasFS){ mode = "idb"; return "ready"; }
+    if(!hasFS || await IDB.get("useIdb").catch(function(){ return false; })){ mode = "idb"; keep(); return "ready"; }
     var hd = await IDB.get("dirHandle").catch(function(){ return null; });
     if(!hd) return "nofolder";
     dir = hd;
@@ -112,8 +113,11 @@
     var hd = await window.showDirectoryPicker({ id:"mech-pm", mode:"readwrite", startIn:"documents" });
     if(await hd.requestPermission({ mode:"readwrite" }) !== "granted") throw new Error("denied");
     if(KEY){ KEY = null; }   // 다른 폴더 = 다른 비밀번호
-    await IDB.set("dirHandle", hd); dir = hd; mode = "fs";
+    await IDB.set("dirHandle", hd); await IDB.del("useIdb").catch(function(){}); dir = hd; mode = "fs";
   }
+  /* 폴더 쓰기 권한을 못 받는 브라우저: 이 기기 브라우저 안에 같은 방식(AES-256)으로 암호화 저장 */
+  async function useBrowser(){ if(KEY){ KEY = null; } await IDB.set("useIdb", true); dir = null; mode = "idb"; keep(); }
+  function keep(){ try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch(e){} }
 
   /* ---------------- 잠금 정보 ---------------- */
   async function getMeta(){
@@ -382,7 +386,7 @@
     supported: !!subtle, hasFS: hasFS,
     mode: function(){ return mode; }, folderName: function(){ return dir ? dir.name : ""; },
     isOpen: function(){ return !!KEY; },
-    connect: connect, reconnect: reconnect, pickFolder: pickFolder,
+    connect: connect, reconnect: reconnect, pickFolder: pickFolder, useBrowser: useBrowser, mobile: function(){ return MOBILE; },
     hasMeta: hasMeta, setup: setup, unlock: unlock, lock: lock, changePassword: changePassword,
     pwProblem: pwProblem, waitSeconds: waitSeconds, minLength: MIN_PW,
     readJSON: readJSON, writeJSON: writeJSON, readBlob: readBlob, writeBlob: writeBlob, remove: remove, list: list, takeLegacyFile: takeLegacyFile,
