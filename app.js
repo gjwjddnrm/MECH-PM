@@ -945,17 +945,33 @@ function summarySheets(box,ym,show){
       const grid=h('table',{class:'s3g',style:`--rh:${rh}px`},h('thead',null,h('tr',null,h('th',{text:'월'}),...Array.from({length:31},(_,i)=>h('th',{text:String(i+1)})),h('th',{text:'일수'}),h('th',{text:'누계'}))),
         h('tbody',null,...MR.map(r=>{const [y,mo]=r.m.split('-').map(Number),n=new Date(y,mo,0).getDate();
           return h('tr',{class:r.m===ym?'cur':''},h('th',{text:`${r.m.slice(2,4)}.${r.m.slice(5)}`}),...Array.from({length:31},(_,i)=>{const d=i+1;if(d>n)return h('td',{class:'x'});const k=`${r.m}-${String(d).padStart(2,'0')}`,dw=new Date(y,mo-1,d).getDay(),on=byD[k];
-            return h('td',{class:(on?'on':'')+(dw===0?' sun':dw===6?' sat':''),title:on?`${k} ${[...on].join(' · ')}`:''});}),h('td',{class:'num',text:r.fut?'':r.n?String(r.n):'-'}),h('td',{class:'num b',text:r.fut?'':String(r.c)}));})));
-      p.append(h('div',{class:'s3grid'},h('div',null,t1,h('div',{class:'hint2',text:'■ 출역일 · 칸에 마우스를 올리면 그날 작업내용'})),
+            const hn=holi(k);return h('td',{class:(on?'on':'')+(dw===0||hn?' sun':dw===6?' sat':''),text:'일월화수목금토'[dw],title:[k,hn,on?[...on].join(' · '):''].filter(Boolean).join(' ')});}),h('td',{class:'num',text:r.fut?'':r.n?String(r.n):'-'}),h('td',{class:'num b',text:r.fut?'':String(r.c)}));})));
+      p.append(h('div',{class:'s3grid'},h('div',null,t1,h('div',{class:'hint2',text:'■ 출역일 · 토 파랑 · 일·공휴일 빨강 · 칸에 마우스를 올리면 그날 작업내용'})),
           h('div',null,h('div',{class:'m1h',text:'월별 출역일수 · 누계'}),monDaysSvg(CR,470,230),lgdP([['월 출역일수',SC.act],['누계 출역일수',SC.elec]]))),
         h('div',{class:'s3mon'},h('div',{class:'m1h',text:`출역 현황표 (${MR[0].m.replace('-','.')} ~ ${MR[MR.length-1].m.replace('-','.')}${GM[0]>a0?' · 앞 달은 누계에 포함':''})`}),grid));}
     box.append(h('div',{class:'paper-wrap'},p));}
 }
 /* 당월 출역 달력: 날짜마다 총인원 + 관리 · 작업 (소방은 관리 · 기계 · 전기) */
+/* 공휴일 (대체공휴일 자동 계산) — 음력 명절은 표로 관리 */
+const HOLI=(()=>{const M={},iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`,D=k=>new Date(+k.slice(0,4),+k.slice(5,7)-1,+k.slice(8,10)),nx=d=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+1);
+  /* 설날·부처님오신날·추석(양력). 국경일·어린이날·부처님오신날은 토·일, 설·추석은 일요일이나 다른 공휴일과 겹치면 대체공휴일 */
+  const LUNAR={2024:['02-10','05-15','09-17'],2025:['01-29','05-05','10-06'],2026:['02-17','05-24','09-25'],2027:['02-07','05-13','09-15'],2028:['01-26','05-02','10-03'],2029:['02-13','05-20','09-22'],2030:['02-03','05-09','09-12'],2031:['01-23','05-28','10-01'],2032:['02-11','05-16','09-19']};
+  const EXTRA={'2025-01-27':'임시공휴일','2025-06-03':'대통령 선거일','2026-06-03':'지방선거일','2028-04-12':'국회의원 선거일','2030-06-12':'지방선거일','2032-04-14':'국회의원 선거일'};
+  const add=(k,n)=>{M[k]=M[k]?M[k]+' · '+n:n;};
+  for(let y=2024;y<=2032;y++){const W=[],L=[];
+    [['01-01','신정',0],['03-01','삼일절',1],['05-05','어린이날',2],['06-06','현충일',0],['08-15','광복절',1],['10-03','개천절',1],['10-09','한글날',1],['12-25','성탄절',1]].forEach(([md,n,t])=>{add(`${y}-${md}`,n);if(t)W.push([`${y}-${md}`,n,t]);});
+    const lu=LUNAR[y];if(lu){const g=nm=>{const c=D(`${y}-${nm[0]}`);const ks=[-1,0,1].map(o=>iso(new Date(c.getFullYear(),c.getMonth(),c.getDate()+o)));return ks;};
+      const sl=g([lu[0]]),cs=g([lu[2]]);sl.forEach(k=>add(k,'설날'));cs.forEach(k=>add(k,'추석'));add(`${y}-${lu[1]}`,'부처님오신날');W.push([`${y}-${lu[1]}`,'부처님오신날',1]);L.push([sl,'설날'],[cs,'추석']);}
+    Object.entries(EXTRA).forEach(([k,n])=>{if(+k.slice(0,4)===y)add(k,n);});
+    const free=d=>!M[iso(d)]&&d.getDay()!==0&&d.getDay()!==6,sub=(d,n)=>{while(!free(d))d=nx(d);add(iso(d),'대체공휴일('+n+')');};
+    for(const [k,n,t] of W){const d=D(k),dw=d.getDay();if(/설날|추석/.test(M[k])||(dw!==0&&dw!==6&&M[k]!==n&&M[k].indexOf(n)>0))continue;if(dw===0||dw===6||M[k]!==n)sub(nx(d),n);}
+    for(const [ks,n] of L){if(ks.some(k=>D(k).getDay()===0||M[k]!==n))sub(nx(D(ks[2])),n);}}
+  return M;})();
+const holi=k=>HOLI[k]||'';
 function dayCal(ym,D){const [y,mo]=ym.split('-').map(Number),n=new Date(y,mo,0).getDate(),st=new Date(y,mo-1,1).getDay(),cells=[];let T=0,ON=0;
   for(const w of '일월화수목금토')cells.push(h('i',{class:'dch'+(w==='일'?' sun':w==='토'?' sat':''),text:w}));for(let i=0;i<st;i++)cells.push(h('i'));
   for(let d=1;d<=n;d++){const k=`${ym}-${String(d).padStart(2,'0')}`,f=D[k],m=f?.m||0,w=(f?.mw||0)+(f?.ew||0),t=m+w,dw=(st+d-1)%7;T+=t;if(t)ON++;
-    cells.push(h('i',{class:'dcd'+(t?' on':'')+(dw===0?' sun':dw===6?' sat':'')+(k===TODAY?' td':''),title:t?(oneD()?`${k} 관리 ${m}명 · 작업 ${w}명`:`${k} 관리 ${m}명 · ${mLabel('M')} ${f?.mw||0}명 · ${mLabel('E')} ${f?.ew||0}명`):''},h('em',{text:String(d)}),t?h('b',{text:String(t)}):null,t?h('small',{text:oneD()?(w?`관${m}·작${w}`:`관${m}`):[['관',m],['기',f?.mw||0],['전',f?.ew||0]].filter(x=>x[1]).map(x=>x[0]+x[1]).join('·')}):null));}
+    cells.push(h('i',{class:'dcd'+(t?' on':'')+(dw===0||holi(k)?' sun':dw===6?' sat':'')+(k===TODAY?' td':''),title:(holi(k)?holi(k)+' · ':'')+(t?(oneD()?`${k} 관리 ${m}명 · 작업 ${w}명`:`${k} 관리 ${m}명 · ${mLabel('M')} ${f?.mw||0}명 · ${mLabel('E')} ${f?.ew||0}명`):'')},h('em',{text:String(d)}),t?h('b',{text:String(t)}):null,t?h('small',{text:oneD()?(w?`관${m}·작${w}`:`관${m}`):[['관',m],['기',f?.mw||0],['전',f?.ew||0]].filter(x=>x[1]).map(x=>x[0]+x[1]).join('·')}):null));}
   return h('div',{class:'dcal'},h('div',{class:'dcg'},...cells),h('div',{class:'dcs',text:`출역 ${ON}일 · 연인원 ${fmt(T)}명 · 하루 평균 ${ON?(T/ON).toFixed(1):0}명`}));}
 /* 기계-3: 월 출역일수(막대, 왼쪽 눈금 0~31) + 누계 출역일수(선, 오른쪽 눈금) */
 function monDaysSvg(R,W,H){const L=34,Rr=40,T=14,B=26,ph=H-T-B,n=R.length,slot=(W-L-Rr)/Math.max(1,n),cmax=Math.max(10,...R.map(r=>r.c)),cst=[5,10,20,25,50,100,200,250,500].find(s=>cmax/s<=5)||Math.ceil(cmax/5),cy=Math.ceil(cmax/cst)*cst;
