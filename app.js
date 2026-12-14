@@ -111,12 +111,12 @@ MODULES.push({
     (n=>h('button',{class:'primary',disabled:!n,title:'고친 내용은 자동으로 저장됩니다. 이 버튼은 아직 한 번도 저장되지 않은 것을 한꺼번에 저장합니다.',onclick:saveAllDrafts},icon('i-save'),n?`미저장 ${n}건 저장`:'모두 자동 저장됨'))(S.drafts.filter(d=>!d.saved).length)];},
   tabs:[
     {id:'load',label:'기록 · 불러오기',render(p){p.append(subBar());
-      const drop=h('div',{class:'drop',tabIndex:0,role:'button','aria-label':'작업일보 PDF 선택',onclick:()=>$('file').click(),onkeydown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('file').click();}}},
-        h('b',{text:'작업일보 PDF를 끌어다 놓거나, 눌러서 선택하세요'}),h('span',{text:'여러 장·여러 날짜가 든 PDF도 됩니다'}));
+      const drop=h('div',{class:'drop',tabIndex:0,role:'button','aria-label':'작업일보 PDF·엑셀 선택',onclick:()=>$('file').click(),onkeydown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('file').click();}}},
+        h('b',{text:'작업일보 PDF·엑셀을 끌어다 놓거나, 눌러서 선택하세요'}),h('span',{text:'여러 장·여러 날짜가 든 PDF, 시트가 여러 장인 엑셀(.xlsx)도 됩니다'}));
       ['dragenter','dragover'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add('over');}));
       ['dragleave','drop'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.remove('over');}));
       drop.addEventListener('drop',e=>{e.stopPropagation();$('dropAll').hidden=true;const fs=[...(e.dataTransfer?.files||[])];if(fs.length)handleFiles(fs);});
-      p.append(h('div',{class:'card'},h('h3',null,'PDF 불러오기 (작업일보 자동 채움)'),drop,
+      p.append(h('div',{class:'card'},h('h3',null,'PDF·엑셀 불러오기 (작업일보 자동 채움)'),drop,
         h('div',{class:'prog',id:'prog',hidden:true}),
         h('div',{class:'hint',text:'PDF 안의 표에서 날짜·성명·공종·직종·공수를 읽어 [직접 작성] 탭에 채웁니다. 판독은 이 컴퓨터 안에서만 이뤄지며, 저장 전에 표에서 고칠 수 있어요. 원본 PDF도 저장 폴더에 함께 보관됩니다.'})));
       if(S.drafts.length){const dl=h('ul',{class:'recs'});
@@ -251,14 +251,16 @@ function parsePlan(text){const out={};let col=-1;
   return out;}
 /* 원본 버튼 하나: 같은 이름 원본은 하나로, 여러 개면 [원본 N ▾] → 골라 열기 */
 function origBtn(fs){const u=[];for(const f of fs)if(!u.some(x=>(x.name||x.path)===(f.name||f.path)))u.push(f);if(!u.length)return null;
-  if(u.length===1)return h('button',{class:'ghost',title:'원본 PDF 열기: '+(u[0].name||''),onclick:()=>openOriginal(u[0].path)},'원본');
-  const w=h('span',{class:'opop'}),menu=h('span',{class:'opm',hidden:true},...u.map(f=>h('button',{class:'ghost',title:f.name||'',onclick:()=>{menu.hidden=true;openOriginal(f.path);}},f.name||'원본 PDF')));
+  if(u.length===1)return h('button',{class:'ghost',title:'원본 열기: '+(u[0].name||''),onclick:()=>openOriginal(u[0].path,u[0].name)},'원본');
+  const w=h('span',{class:'opop'}),menu=h('span',{class:'opm',hidden:true},...u.map(f=>h('button',{class:'ghost',title:f.name||'',onclick:()=>{menu.hidden=true;openOriginal(f.path,f.name);}},f.name||'원본 PDF')));
   w.append(h('button',{class:'ghost','aria-haspopup':'true',onclick:e=>{e.stopPropagation();menu.hidden=!menu.hidden;const b=e.currentTarget.getBoundingClientRect();menu.style.top=Math.min(b.bottom+4,innerHeight-40*u.length-16)+'px';menu.style.right=Math.max(8,innerWidth-b.right)+'px';if(!menu.hidden)setTimeout(()=>document.addEventListener('click',()=>{menu.hidden=true;},{once:true}),0);}},`원본 ${u.length} ▾`),menu);return w;}
 function repFiles(r){return Array.isArray(r.files)?r.files.filter(f=>f&&f.path):(r.file?[{path:r.file,name:r.fileName||'',process:''}]:[]);}
 function newDraft(){const d={date:TODAY,file:'',entries:[{name:'',process:'',trade:'',gongsu:1,count:1}],notes:''};S.drafts.push(d);S.curD=d;}
 function editDraft(d){S.curD=d;openTab('direct');}
 function openReport(k){const r=S.reports[k];const allKeys=new Set((r.entries||[]).map(coOf));const ex=S.drafts.find(d=>d.origDate===k&&(d.full||[...allKeys].every(c=>(d.keys||[]).includes(c))));if(ex){editDraft(ex);return;}const cs=[...new Set((r.entries||[]).map(e=>e.company||''))];const d={date:k,origDate:k,full:true,saved:true,savedAt:r.savedAt||'',company:cs.length===1?cs[0]:'',files:repFiles(r),fileName:r.fileName||'',entries:(r.entries||[]).map(e=>({...e})),notes:''};S.drafts.unshift(d);editDraft(d);}
-async function openOriginal(path){try{const f=await Sec.readBlob(path,'application/pdf');if(!f){setStatus('원본 PDF를 찾지 못했습니다.',4000);return;}
+const XLSX_MIME='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+async function openOriginal(path,name){try{const xl=/\.(xlsx|xlsm)$/i.test(name||'');const f=await Sec.readBlob(path,xl?XLSX_MIME:'application/pdf');if(!f){setStatus('원본 파일을 찾지 못했습니다.',4000);return;}
+  if(xl){download(name,f,XLSX_MIME);setStatus('원본 엑셀을 내려받았습니다. (암호가 풀린 사본이니 다 보면 지워 주세요)',6000);return;}
   const url=URL.createObjectURL(f);const w=window.open(url,'_blank','noopener');if(!w)download('원본.pdf',f,'application/pdf');setTimeout(()=>URL.revokeObjectURL(url),60000);}catch(e){setStatus(e.message);}}
 /* 확인할 칸 그림: 보관 중인 원본 PDF에서 그 쪽을 다시 그려 문제 되는 칸만 잘라 보여 줌 (예전에 불러온 초안도 됨)
    날짜를 못 읽음 → 날짜 칸 · 출력인원 수가 다름 → 인원 칸 + 명단 표 · 노란 칸 → 그 줄 */
@@ -401,6 +403,54 @@ async function readPdf(file){
     const rows=[];for(const it of items){let r=rows.find(r=>Math.abs(r.y-it.y)<3);if(!r){r={y:it.y,items:[]};rows.push(r);}r.items.push(it);}
     rows.sort((a,b)=>b.y-a.y);rows.forEach(r=>{r.items.sort((a,b)=>a.x-b.x);r.text=r.items.map(i=>i.s).join(' ');});pages.push(rows);pg.cleanup();}
   pages.doc=doc;return pages;}
+/* ---------- 엑셀(.xlsx) 판독 (이 컴퓨터 안에서만 · 외부 도구 없이 직접 풀기) ----------
+   .xlsx = zip 안의 XML. 압축은 브라우저 내장 DecompressionStream 으로 풀고, XML 은 DOMParser 로 읽음 (매크로·수식 실행 없음).
+   시트 1장 = 1쪽. 표에 날짜 열(일자·날짜)이 있으면 날짜별로 나눔. 결과는 PDF 와 같은 모양(rows/items)으로 넘겨 parsePage 로 읽음 */
+const isXlsx=f=>/\.(xlsx|xlsm)$/i.test(f.name)||/spreadsheetml/.test(f.type||'');
+async function unzip(buf,want){const u=new Uint8Array(buf),dv=new DataView(buf),out={};let e=-1;
+  for(let i=u.length-22;i>=Math.max(0,u.length-65558);i--)if(dv.getUint32(i,true)===0x06054b50){e=i;break;}
+  if(e<0)throw new Error('엑셀 파일 형식이 아닙니다. (.xlsx 로 저장해 주세요)');
+  let n=dv.getUint16(e+10,true),o=dv.getUint32(e+16,true),total=0;const dec=new TextDecoder();
+  for(let k=0;k<n&&o+46<=u.length;k++){if(dv.getUint32(o,true)!==0x02014b50)break;
+    const m=dv.getUint16(o+10,true),cs=dv.getUint32(o+20,true),us=dv.getUint32(o+24,true),nl=dv.getUint16(o+28,true),xl=dv.getUint16(o+30,true),cl=dv.getUint16(o+32,true),lo=dv.getUint32(o+42,true);
+    const name=dec.decode(u.subarray(o+46,o+46+nl));o+=46+nl+xl+cl;if(!want(name))continue;
+    if(us>60e6||(total+=us)>200e6)throw new Error('엑셀 파일 안의 내용이 너무 큽니다.');
+    const ds=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true),raw=u.subarray(ds,ds+cs);
+    if(m===0)out[name]=dec.decode(raw);else if(m===8){if(!window.DecompressionStream)throw new Error('이 브라우저는 엑셀 읽기를 지원하지 않습니다. 엣지·크롬 최신 버전을 써 주세요.');
+      out[name]=await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();}}
+  return out;}
+async function readXlsx(file){
+  if(file.size>40e6)throw new Error('엑셀 파일이 너무 큽니다. (40MB 이하)');
+  const Z=await unzip(await file.arrayBuffer(),n=>/^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|styles\.xml|worksheets\/[^/]+\.xml)$/.test(n));
+  const X=t=>t?new DOMParser().parseFromString(t,'application/xml'):null,T=(el,tag)=>[...el.getElementsByTagName(tag)];
+  const wb=X(Z['xl/workbook.xml']);if(!wb)throw new Error('엑셀 파일 형식이 아닙니다. (.xlsx 로 저장해 주세요)');
+  const rel={};const rd=X(Z['xl/_rels/workbook.xml.rels']);if(rd)for(const r of T(rd,'Relationship'))rel[r.getAttribute('Id')]=r.getAttribute('Target');
+  const sst=[];const sd=X(Z['xl/sharedStrings.xml']);if(sd)for(const si of T(sd,'si'))sst.push(T(si,'t').filter(t=>!t.closest('rPh')).map(t=>t.textContent).join(''));
+  // 날짜 서식 칸: 숫자(일련번호) → yyyy-mm-dd
+  const dateXf=new Set();const st=X(Z['xl/styles.xml']);if(st){const fm={};for(const f of T(st,'numFmt'))fm[f.getAttribute('numFmtId')]=f.getAttribute('formatCode')||'';
+    const isD=id=>{id=+id;if(id>=14&&id<=22||id>=27&&id<=36||id>=45&&id<=47||id>=50&&id<=58)return true;const c=(fm[id]||'').replace(/"[^"]*"|\[[^\]]*\]|\\./g,'');return /[yd]/i.test(c)||/m/i.test(c)&&!/^[hms:.0 ]+$/i.test(c)&&/[ymd]/i.test(c);};
+    const xfs=st.getElementsByTagName('cellXfs')[0];if(xfs)T(xfs,'xf').forEach((x,i)=>{if(isD(x.getAttribute('numFmtId')))dateXf.add(i);});}
+  const serial=v=>{const d=new Date(Date.UTC(1899,11,30)+Math.round(v*864e5));return `${d.getUTCFullYear()}-${pad(d.getUTCMonth()+1)}-${pad(d.getUTCDate())}`;};
+  const colN=r=>{let n=0;for(const ch of r.replace(/\d+/g,''))n=n*26+ch.charCodeAt(0)-64;return n-1;};
+  const pages=[];
+  for(const sh of T(wb,'sheet')){if(/hidden/i.test(sh.getAttribute('state')||''))continue;
+    let tg=rel[sh.getAttribute('r:id')||sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id')]||'';tg=tg.replace(/^\/?(xl\/)?/,'xl/');
+    const ws=X(Z[tg]);if(!ws)continue;const rows=[];
+    for(const r of T(ws,'row')){const ri=+r.getAttribute('r')||rows.length+1,items=[];
+      for(const c of T(r,'c')){const t=c.getAttribute('t')||'n',v=c.getElementsByTagName('v')[0]?.textContent??'';let s='';
+        if(t==='s')s=sst[+v]||'';else if(t==='inlineStr')s=T(c,'t').map(x=>x.textContent).join('');else if(t==='b')s=v==='1'?'TRUE':'';
+        else if(t==='n'&&v!==''){const num=+v;s=dateXf.has(+c.getAttribute('s'))&&num>20000&&num<80000?serial(num):String(Math.round(num*100)/100);}else s=v;
+        s=String(s).replace(/\s+/g,' ').trim();if(!s)continue;const x=colN(c.getAttribute('r')||'A')*100;items.push({x,y:-ri*10,w:80,s});}
+      if(items.length){items.sort((a,b)=>a.x-b.x);rows.push({y:-ri*10,items,text:items.map(i=>i.s).join(' ')});}}
+    if(!rows.length)continue;
+    // 날짜 열이 있는 명단(한 줄 = 날짜·성명…) → 날짜별 쪽으로 나눔
+    const hi=rows.findIndex(r=>r.items.some(i=>/성\s*명|이\s*름|근로자명/.test(i.s))&&r.items.some(i=>/^(일\s*자|날\s*짜|작업\s*일(자)?|출역\s*일(자)?|출\s*근\s*일)$/.test(i.s.replace(/\s/g,''))));
+    if(hi>=0){const dc=rows[hi].items.find(i=>/^(일자|날짜|작업일(자)?|출역일(자)?|출근일)$/.test(i.s.replace(/\s/g,''))).x,by={};
+      for(const r of rows.slice(hi+1)){const c=r.items.find(i=>i.x===dc),d=c&&findDate(c.s,'');if(!d)continue;(by[d]=by[d]||[]).push(r);}
+      const ks=Object.keys(by).sort();if(ks.length){for(const d of ks){const pg=[{y:0,items:[{x:-100,y:0,w:80,s:d}],text:d},rows[hi],...by[d]];pg.sheet=sh.getAttribute('name');pages.push(pg);}continue;}}
+    rows.sheet=sh.getAttribute('name');pages.push(rows);}
+  if(!pages.length)throw new Error('엑셀에서 읽을 내용을 찾지 못했습니다.');
+  return pages;}
 function parsePage(rows){
   const entries=[];const isName=s=>/^[가-힣]{2,4}$/.test(s)&&!NOT_NAME.has(s)&&!isLabel(s)&&!PROC_WORDS.some(w=>s.includes(w))&&!TRADE_RE.test(s)&&!TITLE_RE.test(s);
   const procOf=s=>{const w=PROC_WORDS.find(w=>s.includes(w));return w?s.replace(/\s/g,'').slice(0,12):'';};
@@ -411,7 +461,7 @@ function parsePage(rows){
     const head=rows[hi].items;const cols=[];
     for(const it of head){const s=it.s.replace(/\s/g,'');const cx=it.x+it.w/2;
       if(/성명|이름|근로자명/.test(s))cols.push({k:'name',cx});else if(/공종|공정|작업구분|공사종류|공사명/.test(s))cols.push({k:'process',cx});
-      else if(/직종|직책|직급/.test(s))cols.push({k:'trade',cx});else if(/공수|출력/.test(s))cols.push({k:'gongsu',cx});else cols.push({k:'x',cx});}
+      else if(/직종|직책|직급/.test(s))cols.push({k:'trade',cx});else if(/공수|출력/.test(s))cols.push({k:'gongsu',cx});else if(/^(작업)?(내용|사항)$|^작업내용/.test(s))cols.push({k:'work',cx});else cols.push({k:'x',cx});}
     // 성명 열이 여러 개면(좌우 2단 양식) 묶음별로 나눔
     const groups=[];let g=null;for(const c of cols.sort((a,b)=>a.cx-b.cx)){if(!g||(c.k==='name'&&g.cols.some(x=>x.k==='name'))){g={cols:[],carry:''};groups.push(g);}g.cols.push(c);}
     for(const r of rows.slice(hi+1)){if(/합\s*계|소\s*계|총\s*계/.test(r.text))continue;
@@ -421,7 +471,7 @@ function parsePage(rows){
         if(best&&best.k!=='x')cells[bg][best.k]=((cells[bg][best.k]||'')+' '+it.s).trim();}
       cells.forEach((c,gi)=>{const gr=groups[gi];if(c.process&&procOf(c.process))gr.carry=c.process.replace(/\s/g,'');
         const nm=(c.name||'').replace(/\s/g,'');if(!isName(nm))return;
-        entries.push({name:nm,process:(c.process&&c.process.replace(/\s/g,''))||gr.carry||'',trade:(c.trade||'').replace(/\s/g,''),gongsu:gongsuOf((c.gongsu||'').trim())??1,count:1});});}
+        entries.push({name:nm,process:(c.process&&c.process.replace(/\s/g,''))||gr.carry||'',trade:(c.trade||'').replace(/\s/g,''),work:(c.work||'').slice(0,60),gongsu:gongsuOf((c.gongsu||'').trim())??1,count:1});});}
     if(entries.length)return{entries,how:'표 머리줄(성명) 기준'};
   }
   // 2) 줄 단위로 이름 찾기
@@ -655,7 +705,15 @@ $('file').onchange=()=>{const fs=[...$('file').files];$('file').value='';if(fs.l
 async function handleFiles(files){
   let added=0,msgs=[];
   for(const f of files){
-    if(!(f.type==='application/pdf'||/\.pdf$/i.test(f.name))){msgs.push(`${f.name}: PDF 파일만 올릴 수 있습니다.`);continue;}
+    if(/\.xls$/i.test(f.name)){msgs.push(`${f.name}: 예전 엑셀(.xls)은 엑셀에서 [다른 이름으로 저장 → Excel 통합 문서(.xlsx)]로 저장한 뒤 올려 주세요.`);continue;}
+    if(isXlsx(f)){try{progMsg(`${f.name} 읽는 중…`);const pages=await readXlsx(f);const byDate={};let lastDate=findDate('',f.name);
+        for(const rows of pages){const d=findDate(rows.map(r=>r.text).join('\n'),'')||findDate(rows.sheet||'','')||lastDate;lastDate=d;(byDate[d]=byDate[d]||[]).push(rows);}
+        for(const [d,pgs] of Object.entries(byDate)){let entries=[],how='';for(const rows of pgs){const r=parsePage(rows);entries=entries.concat(r.entries);how=r.how;}
+          const seen=new Set();entries=entries.filter(e=>{const k=e.name+'|'+e.process;if(seen.has(k))return false;seen.add(k);return true;});
+          S.drafts.push({date:d,file:'',fileObj:f,fileName:f.name,pages:null,pageCount:null,entries:entries.length?entries:[{name:'',process:'',trade:'',gongsu:1,count:1}],
+            notes:entries.length?`엑셀 자동 판독 ${entries.length}명 (${how}). 원본과 비교해 확인해 주세요.${entries.some(e=>!e.process)?' 공정이 비어 있는 줄이 있습니다.':''}${d?'':' 날짜를 찾지 못했습니다. 날짜를 넣어 주세요.'}`:'이름을 찾지 못했습니다. 직접 입력해 주세요.'});added++;}
+      }catch(e){console.error(e);msgs.push(`${f.name}: ${e.message||'읽지 못했습니다.'}`);}continue;}
+    if(!(f.type==='application/pdf'||/\.pdf$/i.test(f.name))){msgs.push(`${f.name}: PDF 또는 엑셀(.xlsx) 파일만 올릴 수 있습니다.`);continue;}
     try{progMsg(`${f.name} 읽는 중…`);const pages=await readPdf(f);
       const chars=pages.reduce((s,rows)=>s+rows.reduce((a,r)=>a+r.text.length,0),0);
       if(chars<30*pages.length){let ds=null;
