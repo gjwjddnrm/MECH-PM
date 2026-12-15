@@ -26,10 +26,10 @@ const sha256=async u8=>new Uint8Array(await subtle.digest('SHA-256',u8));
    회의록/설정/받기열쇠.enc     이 PC의 받기 열쇠(개인키)
    회의록/설정/보낼곳.enc       이 태블릿이 보낼 PC의 공개키
    회의록/수신함/*.txt          태블릿이 보낸 전달 파일 (가져오면 지움) */
-const MP={rec:r=>`회의록/기록/${(isDate(r.date)?r.date:TODAY).slice(0,4)}/${r.id}`,dir:'회의록/기록',recv:'회의록/설정/받기열쇠',link:'회의록/설정/보낼곳'};
+const MP={rec:r=>`회의록/기록/${(isDate(r.date)?r.date:TODAY).slice(0,4)}/${r.id}`,dir:'회의록/기록',recv:'회의록/설정/받기열쇠',link:'회의록/설정/보낼곳',self:'회의록/설정/내열쇠'};
 const MAXP=12;                       // 양식 참가자 칸 (왼쪽 6 + 오른쪽 6)
 const MAGIC='MECHPM-MEETING-1';
-const M={list:{},cur:null,q:'',recv:null,recvKey:null,link:null,inbox:{st:null,at:0,busy:false,bad:new Map(),err:'',got:0}};
+const M={list:{},cur:null,q:'',recv:null,recvKey:null,self:null,selfKey:null,link:null,inbox:{st:null,at:0,busy:false,bad:new Map(),err:'',got:0}};
 
 /* ---------------- 자료 정리 (받은 파일·백업은 믿지 않고 다시 다듬음) ---------------- */
 const str=(v,n)=>String(v??'').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g,'').slice(0,n);
@@ -38,7 +38,7 @@ function clean(r){r=r&&typeof r==='object'?r:{};
   return{id:/^[a-z0-9]{6,40}$/.test(r.id)?r.id:uid(),date:isDate(r.date)?r.date:TODAY,time:/^\d{2}:\d{2}$/.test(r.time)?r.time:'',timeEnd:/^\d{2}:\d{2}$/.test(r.timeEnd)?r.timeEnd:'',
     place:str(r.place,120),title:str(r.title,160),body:str(r.body,30000).replace(/\r\n?/g,'\n'),
     people:(Array.isArray(r.people)?r.people:[]).slice(0,MAXP).map(p=>({org:str(p?.org,40),rank:str(p?.rank,30),name:str(p?.name,30),sig:okSig(p?.sig),sigAt:str(p?.sigAt,30)})),
-    created:str(r.created,30),updated:str(r.updated,30),sentAt:str(r.sentAt,30),recvAt:str(r.recvAt,30),via:r.via==='tablet'?'tablet':'',unread:!!r.unread,endManual:!!r.endManual,pdfOut:str(r.pdfOut,220)};}
+    created:str(r.created,30),updated:str(r.updated,30),sentAt:str(r.sentAt,30),recvAt:str(r.recvAt,30),via:r.via==='tablet'?'tablet':'',unread:!!r.unread,endManual:!!r.endManual,vok:!!r.vok,pdfOut:str(r.pdfOut,220)};}
 const blank=()=>({...clean({id:'preview000'}),date:'',time:''});   // 빈 양식 미리보기
 const strip=r=>{const o={};for(const [k,v] of Object.entries(r))if(k[0]!=='_')o[k]=v;return o;};
 const sigN=r=>r.people.filter(p=>p.sig).length;
@@ -60,6 +60,8 @@ async function loadAll(){
   M.recv=await Sec.readJSON(MP.recv);M.recvKey=null;
   if(M.recv?.jwk)try{M.recvKey=await subtle.importKey('jwk',M.recv.jwk,{name:'ECDH',namedCurve:'P-256'},false,['deriveBits']);}catch(e){console.error(e);M.recv=null;}
   M.link=await Sec.readJSON(MP.link);
+  M.self=await Sec.readJSON(MP.self);M.selfKey=null;
+  if(M.self?.jwk)try{M.selfKey=await subtle.importKey('jwk',M.self.jwk,{name:'ECDH',namedCurve:'P-256'},false,['deriveBits']);}catch(e){console.error(e);M.self=null;}
   M.inbox.bad.clear();setTimeout(()=>scanInbox(),300);
 }
 EXT.onLoad.push(loadAll);
@@ -84,13 +86,14 @@ async function delRec(r){clearTimeout(timers.get(r.id));timers.delete(r.id);
   if(await save(async()=>{if(r._path)await Sec.remove(r._path);},r.pdfOut?`회의록을 지웠습니다. (PDF 폴더의 "${r.pdfOut}" 파일은 그대로 둡니다)`:'회의록을 지웠습니다.')){delete M.list[r.id];if(M.cur===r.id)M.cur=null;}openTab('list');}
 
 /* 백업(.mechbak)에도 회의록·연결 열쇠를 함께 넣고, 복원 때 되살림 */
-EXT.backup.push(async()=>{await flushAll();return{meetings:Object.values(M.list).map(strip),meetRecv:M.recv||null,meetLink:M.link||null};});
+EXT.backup.push(async()=>{await flushAll();return{meetings:Object.values(M.list).map(strip),meetRecv:M.recv||null,meetLink:M.link||null,meetSelf:M.self||null};});
 EXT.restore.push(async b=>{
   const keep=new Set();
   for(const raw of Array.isArray(b.meetings)?b.meetings:[]){const r=clean(raw);keep.add(r.id);await Sec.writeJSON(MP.rec(r),r);const old=M.list[r.id];if(old?._path&&old._path!==MP.rec(r))await Sec.remove(old._path);}
   for(const r of Object.values(M.list))if(!keep.has(r.id)&&r._path)await Sec.remove(r._path);
   if(b.meetRecv?.jwk&&b.meetRecv?.pub)await Sec.writeJSON(MP.recv,b.meetRecv);
   if(b.meetLink?.pub)await Sec.writeJSON(MP.link,b.meetLink);
+  if(b.meetSelf?.jwk&&b.meetSelf?.pub)await Sec.writeJSON(MP.self,b.meetSelf);
 });
 
 /* ---------------- 양식 · 그리기 (미리보기와 PDF가 같은 함수를 씀) ----------------
@@ -248,18 +251,32 @@ async function makeRecvKey(){
   const rec={jwk:await subtle.exportKey('jwk',kp.privateKey),pub:b64(pub),kid:await kidOf(pub),created:nowIso()};
   if(await save(()=>Sec.writeJSON(MP.recv,rec),'받기 열쇠를 만들었습니다. 태블릿으로 QR을 찍어 연결하세요.')){M.recv=rec;M.recvKey=await subtle.importKey('jwk',rec.jwk,ECDH,false,['deriveBits']);}
   refresh();}
-async function setLink(code){const raw=await parseCode(code);const l={pub:b64(raw),kid:await kidOf(raw),linked:nowIso()};
+async function setLink(code){const raw=await parseCode(code);await ensureSelf();const l={pub:b64(raw),kid:await kidOf(raw),linked:nowIso()};
   if(await save(()=>Sec.writeJSON(MP.link,l),`PC와 연결했습니다. 확인 코드 ${kidShow(l.kid)} 가 PC 화면과 같은지 보세요.`))M.link=l;refresh();}
 async function aesFrom(priv,pubRaw,salt,use){
   const pub=await subtle.importKey('raw',pubRaw,ECDH,false,[]);
   const bits=await subtle.deriveBits({name:'ECDH',public:pub},priv,256);
   const hk=await subtle.importKey('raw',bits,'HKDF',false,['deriveKey']);
   return subtle.deriveKey({name:'HKDF',hash:'SHA-256',salt,info:te.encode('MECH-PM meeting v1')},hk,{name:'AES-GCM',length:256},false,[use]);}
+/* 태블릿 신분 열쇠(ECDH 정적) — 없으면 만들어 암호화 저장. 보낼 때 이 열쇠로 서명되어 PC가 '누가 보냈는지' 확인함 */
+async function ensureSelf(){
+  if(M.selfKey)return;
+  const kp=await subtle.generateKey(ECDH,true,['deriveBits']),pub=new Uint8Array(await subtle.exportKey('raw',kp.publicKey));
+  const rec={jwk:await subtle.exportKey('jwk',kp.privateKey),pub:b64(pub),kid:await kidOf(pub),created:nowIso()};
+  await Sec.writeJSON(MP.self,rec);M.self=rec;M.selfKey=await subtle.importKey('jwk',rec.jwk,ECDH,false,['deriveBits']);}
+/* 두 ECDH 공유값(일회용 + 신분)을 묶어 열쇠 생성 — 신분 공유값이 맞아야 PC가 풀 수 있음 */
+async function aesFrom2(shares,salt,use){
+  const parts=[];for(const [priv,pubRaw] of shares){const pub=await subtle.importKey('raw',pubRaw,ECDH,false,[]);parts.push(new Uint8Array(await subtle.deriveBits({name:'ECDH',public:pub},priv,256)));}
+  const ikm=new Uint8Array(parts.reduce((n,b)=>n+b.length,0));let o=0;for(const b of parts){ikm.set(b,o);o+=b.length;}
+  const hk=await subtle.importKey('raw',ikm,'HKDF',false,['deriveKey']);
+  return subtle.deriveKey({name:'HKDF',hash:'SHA-256',salt,info:te.encode('MECH-PM meeting v2')},hk,{name:'AES-GCM',length:256},false,[use]);}
 async function sealFor(r,sentAt){
   if(!M.link)throw new Error('먼저 [PC 연결] 탭에서 PC와 연결하세요.');
+  await ensureSelf();
   const eph=await subtle.generateKey(ECDH,true,['deriveBits']),epk=new Uint8Array(await subtle.exportKey('raw',eph.publicKey)),salt=rnd(16),iv=rnd(12);
-  const key=await aesFrom(eph.privateKey,unb64(M.link.pub),salt,'encrypt');
-  const head=JSON.stringify({v:1,kid:M.link.kid,epk:b64(epk),salt:b64(salt),iv:b64(iv)});
+  const pcPub=unb64(M.link.pub);
+  const key=await aesFrom2([[eph.privateKey,pcPub],[M.selfKey,pcPub]],salt,'encrypt');
+  const head=JSON.stringify({v:2,kid:M.link.kid,epk:b64(epk),spk:M.self.pub,skid:M.self.kid,salt:b64(salt),iv:b64(iv)});
   const body=te.encode(JSON.stringify({app:'mech-pm',kind:'meeting',v:1,sentAt,rec:{...strip(r),sentAt,unread:false,via:''}}));
   const ct=new Uint8Array(await subtle.encrypt({name:'AES-GCM',iv,additionalData:te.encode(head)},key,body));
   return `${MAGIC}\n${head}\n${b64(ct)}\n`;}
@@ -268,14 +285,21 @@ async function openFrom(text){
   let hd;try{hd=JSON.parse(head);}catch(e){throw new Error('파일이 손상됐어요.');}
   if(!M.recvKey)throw new Error('이 기기에는 받기 열쇠가 없어요. [PC 연결] 탭에서 만드세요.');
   if(hd.kid!==M.recv.kid)throw new Error('다른 PC로 보낸 파일이에요. (확인 코드 '+kidShow(hd.kid)+')');
-  const key=await aesFrom(M.recvKey,unb64(hd.epk),unb64(hd.salt),'decrypt');let pl;
+  let key,sender=null;
+  if(hd.v>=2&&hd.spk){const spk=unb64(hd.spk);key=await aesFrom2([[M.recvKey,unb64(hd.epk)],[M.recvKey,spk]],unb64(hd.salt),'decrypt');sender={spk:hd.spk,skid:hd.skid||await kidOf(spk)};}
+  else key=await aesFrom(M.recvKey,unb64(hd.epk),unb64(hd.salt),'decrypt');   // 구버전 (보낸 기기 확인 없음)
+  let pl;
   try{pl=JSON.parse(td.decode(await subtle.decrypt({name:'AES-GCM',iv:unb64(hd.iv),additionalData:te.encode(head)},key,unb64(ct.trim()))));}
   catch(e){throw new Error('풀 수 없는 파일이에요. (손상됐거나 바뀐 파일)');}
   if(pl?.app!=='mech-pm'||pl?.kind!=='meeting'||typeof pl.rec!=='object')throw new Error('회의록 전달 파일이 아니에요.');
-  return pl;}
+  pl._sender=sender;return pl;}
 /* 받은 파일 하나 가져오기 → 'new' | 'update' | 'old' */
 async function importText(text,got){
-  const pl=await openFrom(text);const r=clean(pl.rec);r.sentAt=str(pl.sentAt,30);r.recvAt=nowIso();r.via='tablet';r.unread=true;
+  const pl=await openFrom(text);const sn=pl._sender;
+  if(sn){const pin=M.recv&&M.recv.peer;
+    if(!pin){M.recv.peer={spk:sn.spk,skid:sn.skid,at:nowIso()};await Sec.writeJSON(MP.recv,M.recv);}
+    else if(pin.spk!==sn.spk){const e=new Error('다른 기기에서 보낸 회의록입니다 — 거부했습니다. 보낸 기기 확인 코드 '+kidShow(sn.skid)+' (등록된 기기 '+kidShow(pin.skid)+'). 태블릿을 새로 연결했다면 [PC 연결] 탭에서 [등록 기기 바꾸기]를 누르세요.');e.code='peer';throw e;}}
+  const r=clean(pl.rec);r.sentAt=str(pl.sentAt,30);r.recvAt=nowIso();r.via='tablet';r.unread=true;r.vok=!!sn;
   const ex=M.list[r.id];r.pdfOut=ex?.pdfOut||'';if(ex&&ex.via==='tablet'&&(ex.sentAt||'')>=r.sentAt)return 'old';
   if(got)got.push(r);
   const p=MP.rec(r);await Sec.writeJSON(p,strip(r));if(ex?._path&&ex._path!==p)await Sec.remove(ex._path);r._path=p;
@@ -390,7 +414,7 @@ const MOD={
       for(const r of rows){const [lab,cls]=stateChip(r);
         list.append(h('li',{class:r.id===M.cur?'on':'',style:'grid-template-columns:1fr auto'},
           h('div',{class:'m',onclick:()=>openRec(r)},h('b',null,h('span',{class:'num',text:`${r.date}${r.time?' '+r.time:''} `}),r.title||'(제목 없음)'),
-            h('span',{text:[r.place,`참석 ${r.people.length}명 · 서명 ${sigN(r)}`,r.via==='tablet'&&r.recvAt?`받은 때 ${r.recvAt.slice(5,16).replace('T',' ')}`:'',r.pdfOut?'PDF 자동 저장됨':''].filter(Boolean).join(' · ')})),
+            h('span',{text:[r.place,`참석 ${r.people.length}명 · 서명 ${sigN(r)}`,r.via==='tablet'&&r.recvAt?`받은 때 ${r.recvAt.slice(5,16).replace('T',' ')}`:'',r.via==='tablet'?(r.vok?'✓ 보낸 기기 확인됨':'⚠ 보낸 기기 확인 안 됨(구버전)'):'',r.pdfOut?'PDF 자동 저장됨':''].filter(Boolean).join(' · ')})),
           h('div',{style:'display:grid;gap:4px;justify-items:end'},h('span',{class:'chip '+cls,text:lab}),
             h('div',{style:'display:flex;gap:2px'},h('button',{class:'ghost',onclick:()=>savePdf(r)},'PDF'),
               (b=>{armed(b,'삭제','정말 삭제?',()=>delRec(r));return b;})(h('button',{class:'ghost danger',title:'두 번 누르면 삭제합니다'},'삭제'))))));}
@@ -513,10 +537,14 @@ function linkPane(p){
     const imp=h('input',{type:'file',multiple:true,hidden:true,onchange:e=>{const fs2=[...e.target.files];e.target.value='';if(fs2.length)importFiles(fs2);}});
     if(Sec.hasFS)recv.append(pdfOutBox());
     recv.append(imp,h('button',{onclick:()=>imp.click()},'전달 파일 직접 가져오기'));
+    if(M.recv&&M.recv.peer)recv.append(h('div',{class:'sec-sec'},h('h4',null,'등록된 태블릿 (이 기기만 신뢰)'),
+      h('div',{class:'hint'},'보낸 기기 확인 코드 ',h('b',{class:'num',text:kidShow(M.recv.peer.skid)}),` · ${(M.recv.peer.at||'').slice(0,10)} 등록. 태블릿 [PC 연결] 화면의 "이 태블릿 확인 코드"와 같아야 합니다. 다른 기기에서 온 회의록은 자동 거부됩니다.`),
+      (b=>{armed(b,'등록 기기 바꾸기','한 번 더 누르면 등록을 지웁니다 — 다음에 받는 태블릿이 새로 등록됩니다',async()=>{const r2={...M.recv};delete r2.peer;if(await save(()=>Sec.writeJSON(MP.recv,r2),'등록을 지웠습니다. 바꿀 태블릿에서 회의록을 한 번 보내면 그 기기가 새로 등록됩니다.')){M.recv=r2;refresh();}});return b;})(h('button',{class:'ghost danger'},'등록 기기 바꾸기'))));
     const re=h('button',{class:'ghost'},'받기 열쇠 새로 만들기');armed(re,'받기 열쇠 새로 만들기','한 번 더 누르면 새 열쇠 — 태블릿을 다시 연결해야 합니다',makeRecvKey);recv.append(re);}
   // 보내는 쪽 (태블릿)
   const send=h('div',{class:'card'},h('h3',null,'② 태블릿에서 보내기',h('span',{class:'chip '+(M.link?'c-ok':'c-mute'),text:M.link?'PC와 연결됨':'연결 안 됨'})));
   if(M.link){send.append(h('div',{class:'hint'},'연결된 PC 확인 코드 ',h('b',{class:'num',text:kidShow(M.link.kid)}),` · ${M.link.linked.slice(0,10)} 연결`),
+      M.self?h('div',{class:'hint'},'이 태블릿 확인 코드 ',h('b',{class:'num',text:kidShow(M.self.kid)}),' — PC [PC 연결] 화면의 "등록된 태블릿" 코드와 같아야 합니다.'):null,
       h('div',{style:'font-size:13px;color:var(--muted)',text:'회의록을 열고 위쪽 [PC로 보내기]를 누르면 공유 창이 뜹니다. Drive를 고르고, PC에서 고른 수신 폴더에 저장하세요. 파일은 이 PC만 열 수 있게 암호화되어 있어요.'}));
     const un=h('button',{class:'ghost'},'연결 끊기');armed(un,'연결 끊기','한 번 더 누르면 연결을 끊습니다',async()=>{if(await save(()=>Sec.remove(MP.link),'연결을 끊었습니다.'))M.link=null;refresh();});send.append(un);}
   else{const ta=h('textarea',{placeholder:'MPM1-… 로 시작하는 연결 코드',rows:3,style:'min-height:0'});
