@@ -42,14 +42,17 @@
     return subtle.deriveKey({ name:"PBKDF2", hash:"SHA-256", salt:salt, iterations:iter }, base, { name:"AES-GCM", length:256 }, false, ["encrypt", "decrypt"]);
   }
   function importDek(raw){ return subtle.importKey("raw", raw, { name:"AES-GCM" }, false, ["encrypt", "decrypt"]); }
-  async function seal(key, bytes){            // MAGIC(4) + IV(12) + 암호문
-    var iv = rnd(12), ct = new Uint8Array(await subtle.encrypt({ name:"AES-GCM", iv:iv }, key, bytes));
-    var out = new Uint8Array(16 + ct.length); out.set(MAGIC, 0); out.set(iv, 4); out.set(ct, 16); return out;
+  function aadFor(p){ return te.encode("MECH-PM/path/v1/" + p); }   // 파일을 그 경로에 묶음 (다른 날짜·업체 파일로 바꿔치기 방지)
+  async function seal(key, bytes, aad){       // MAGIC(4) + IV(12) + 암호문
+    var al = aad ? { name:"AES-GCM", iv:rnd(12), additionalData:aad } : { name:"AES-GCM", iv:rnd(12) };
+    var ct = new Uint8Array(await subtle.encrypt(al, key, bytes));
+    var out = new Uint8Array(16 + ct.length); out.set(MAGIC, 0); out.set(al.iv, 4); out.set(ct, 16); return out;
   }
   function isSealed(b){ return b && b.length > 16 && b[0] === MAGIC[0] && b[1] === MAGIC[1] && b[2] === MAGIC[2] && b[3] === MAGIC[3]; }
-  async function open_(key, b){
+  async function open_(key, b, aad){
     if(!isSealed(b)) throw new Error("암호 파일이 아니에요.");
-    return new Uint8Array(await subtle.decrypt({ name:"AES-GCM", iv:b.subarray(4, 16) }, key, b.subarray(16)));
+    var al = aad ? { name:"AES-GCM", iv:b.subarray(4, 16), additionalData:aad } : { name:"AES-GCM", iv:b.subarray(4, 16) };
+    return new Uint8Array(await subtle.decrypt(al, key, b.subarray(16)));
   }
   async function sealStr(key, s){ return b64(await seal(key, te.encode(s))); }
   async function openStr(key, s){ return td.decode(await open_(key, unb64(s))); }
@@ -203,17 +206,23 @@
   async function readJSON(p){
     need();
     var b = await physRead(p + ".enc");
-    if(b){ try{ return JSON.parse(td.decode(await open_(KEY, b))); }catch(e){ markBroken(p); throw new Error("파일을 열지 못했어요: " + p); } }
+    if(b){ try{ return JSON.parse(td.decode(await open_(KEY, b, aadFor(p)))); }
+      catch(e){ try{ var o = JSON.parse(td.decode(await open_(KEY, b)));   // 경로 미포함 예전 파일 → 열어서 경로 포함으로 다시 봉인
+          await writeJSON(p, o); return o; }catch(e2){ markBroken(p); throw new Error("파일을 열지 못했어요: " + p); } } }
     var legacy = await physRead(p + ".json");          // 암호화 전 예전 파일 → 읽고 바로 암호화
     if(legacy){ var o = JSON.parse(td.decode(legacy)); await writeJSON(p, o); await physRemove(p + ".json"); return o; }
     return null;
   }
-  async function writeJSON(p, obj){ guardWrite(); await physWrite(p + ".enc", await seal(KEY, te.encode(JSON.stringify(obj)))); }
+  async function writeJSON(p, obj){ guardWrite(); await physWrite(p + ".enc", await seal(KEY, te.encode(JSON.stringify(obj)), aadFor(p))); }
   async function readBlob(p, type){
     need(); var b = await physRead(p + ".enc"); if(!b) return null;
-    try{ return new Blob([await open_(KEY, b)], { type:type || "application/octet-stream" }); }catch(e){ markBroken(p); throw new Error("파일을 열지 못했어요: " + p); }
+    try{ return new Blob([await open_(KEY, b, aadFor(p))], { type:type || "application/octet-stream" }); }
+    catch(e){ try{ var raw = await open_(KEY, b);   // 예전 파일 → 열어서 경로 포함으로 다시 봉인
+        try{ await physWrite(p + ".enc", await seal(KEY, raw, aadFor(p))); }catch(_){}
+        return new Blob([raw], { type:type || "application/octet-stream" }); }
+      catch(e2){ markBroken(p); throw new Error("파일을 열지 못했어요: " + p); } }
   }
-  async function writeBlob(p, blob){ guardWrite(); await physWrite(p + ".enc", await seal(KEY, new Uint8Array(await blob.arrayBuffer()))); }
+  async function writeBlob(p, blob){ guardWrite(); await physWrite(p + ".enc", await seal(KEY, new Uint8Array(await blob.arrayBuffer()), aadFor(p))); }
   async function remove(p){ guardWrite(); await physRemove(p + ".enc"); }
   async function list(d){
     need(); var seen = {}, out = [];

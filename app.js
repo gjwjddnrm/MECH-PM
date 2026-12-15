@@ -414,10 +414,13 @@ async function unzip(buf,want){const u=new Uint8Array(buf),dv=new DataView(buf),
   for(let k=0;k<n&&o+46<=u.length;k++){if(dv.getUint32(o,true)!==0x02014b50)break;
     const m=dv.getUint16(o+10,true),cs=dv.getUint32(o+20,true),us=dv.getUint32(o+24,true),nl=dv.getUint16(o+28,true),xl=dv.getUint16(o+30,true),cl=dv.getUint16(o+32,true),lo=dv.getUint32(o+42,true);
     const name=dec.decode(u.subarray(o+46,o+46+nl));o+=46+nl+xl+cl;if(!want(name))continue;
-    if(us>60e6||(total+=us)>200e6)throw new Error('엑셀 파일 안의 내용이 너무 큽니다.');
-    const ds=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true),raw=u.subarray(ds,ds+cs);
-    if(m===0)out[name]=dec.decode(raw);else if(m===8){if(!window.DecompressionStream)throw new Error('이 브라우저는 엑셀 읽기를 지원하지 않습니다. 엣지·크롬 최신 버전을 써 주세요.');
-      out[name]=await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();}}
+    const ds=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true),raw=u.subarray(ds,Math.min(u.length,ds+cs));
+    const cap=Math.min(60e6,200e6-total);   // 머리글의 "푼 용량(us)"을 믿지 않고 실제 푼 바이트를 센다 (압축폭탄 차단)
+    if(m===0){if(raw.length>cap)throw new Error('엑셀 파일 안의 내용이 너무 큽니다.');total+=raw.length;out[name]=dec.decode(raw);}
+    else if(m===8){if(!window.DecompressionStream)throw new Error('이 브라우저는 엑셀 읽기를 지원하지 않습니다. 엣지·크롬 최신 버전을 써 주세요.');
+      const rd=new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();const chunks=[];let got=0;
+      for(;;){const {done,value}=await rd.read();if(done)break;got+=value.length;if(got>cap){await rd.cancel();throw new Error('엑셀 파일 안의 내용이 너무 큽니다.');}chunks.push(value);}
+      total+=got;const buf=new Uint8Array(got);let bo=0;for(const c of chunks){buf.set(c,bo);bo+=c.length;}out[name]=dec.decode(buf);}}
   return out;}
 async function readXlsx(file){
   if(file.size>40e6)throw new Error('엑셀 파일이 너무 큽니다. (40MB 이하)');
@@ -754,7 +757,7 @@ async function handleFiles(files){
     msgs.push(`「${r.fn}」은(는) ${r.why}을(를) 보고 「${r.s.name}」 작업일보로 넣었습니다`);}
   progMsg(msgs.join(' / '));
   if(added>1){const fd=S.drafts.find(d=>d.date);if(fd)S.month=fd.date.slice(0,7);openTab('load');setStatus(`${added}개 날짜를 읽어 저장했습니다. [확인 목록]에서 노란·빨간 표시를 확인하세요.`,7000);}
-  else if(added){S.curD=S.drafts[S.drafts.length-1];if(S.curD.date)S.month=S.curD.date.slice(0,7);openTab('direct');setStatus('작업일보를 읽어 저장했습니다. 고치면 자동 저장됩니다.',5000);}else refresh();
+  else if(added){S.curD=S.drafts[S.drafts.length-1];if(S.curD.date)S.month=S.curD.date.slice(0,7);openTab('direct');setStatus('작업일보를 읽어 저장했습니다. 고치면 자동 저장됩니다.',5000);}else{refresh();if(msgs.length)setStatus(msgs.join(' / '),8000);}
   if(route.length)setStatus('↪ '+route.map(r=>`${r.fn} → 「${r.s.name}」 (${r.why})`).join(' · ')+' 로 자동 분류해 저장했습니다. 지금 화면은 '+route[route.length-1].s.name+'입니다.',10000);
 }
 
