@@ -3,7 +3,8 @@
 const $=id=>document.getElementById(id);
 const pad=n=>String(n).padStart(2,'0');
 const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
-const TODAY=iso(new Date());
+let TODAY=iso(new Date());   // 자정을 넘기면 갱신 (dayTick)
+function dayTick(){const t=iso(new Date());if(t!==TODAY){TODAY=t;if(S&&S.month&&S.month<t.slice(0,7))S.month=t.slice(0,7);return true;}return false;}
 const parse=s=>{if(!s)return null;const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
 const days=(a,b)=>Math.round((parse(b)-parse(a))/864e5);
 const md=s=>s?Number(s.slice(5,7))+'/'+Number(s.slice(8,10)):'';
@@ -1682,7 +1683,7 @@ function renderWork(){const m=cur();const tabId=S.tab[m.id]||m.tabs[0].id;const 
   if(Sec.mode()==='idb')pane.append(h('div',{class:'warnbox'},h('span',null,Sec.mobile()?'휴대폰에서는 이 기기 브라우저 안에 암호화해서 저장합니다. PC 폴더 자료와는 따로 관리되니 [보안 설정 → 암호화 백업]을 자주 만들어 두세요.':'브라우저 안에 암호화해서 저장 중입니다. PC 폴더에 저장하려면 PC의 엣지·크롬에서 여세요. 그 전까지는 [보안 설정 → 암호화 백업]을 자주 만들어 주세요.')));
   (m.tabs.find(t=>t.id===tabId)||m.tabs[0]).render(pane);$('panes').replaceChildren(pane);}
 function renderPreviewOnly(){const box=$('preview');const kid=document.activeElement?.id,keep=kid==='pvP'&&kid;box.replaceChildren();cur().preview(box);fitPapers();if(keep&&$(keep)){const s=$(keep);s.focus();s.setSelectionRange(s.value.length,s.value.length);}}
-function refresh(){const a=document.activeElement;const fid=a&&a.id&&$('panes').contains(a)?a.id:null;
+function refresh(){dayTick();const a=document.activeElement;const fid=a&&a.id&&$('panes').contains(a)?a.id:null;
   renderMenu();renderChrome();const pg=!!cur().page;$('mainBody').hidden=pg;$('home').hidden=!pg;
   if(pg){$('home').replaceChildren();cur().render($('home'));}else{renderWork();renderPreviewOnly();}
   const all=new Set(['배관','덕트','보온','장비설치','위생기구','소방','자동제어','가스','관리']);Object.values(S.reports).forEach(r=>(r.entries||[]).forEach(e=>e.process&&all.add(e.process)));
@@ -1691,6 +1692,8 @@ function refresh(){const a=document.activeElement;const fid=a&&a.id&&$('panes').
   let cl=$('coList');if(!cl){cl=h('datalist',{id:'coList'});document.body.append(cl);}cl.replaceChildren(...[...cos].map(v=>h('option',{value:v})));
   if(fid){const n=$(fid);if(n)n.focus();}}
 window.addEventListener('hashchange',()=>{refresh();window.scrollTo(0,0);});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&dayTick())refresh();});
+setInterval(()=>{if(dayTick())refresh();},60000);
 
 /* ======================= 보안 설정 ======================= */
 function secMsg(t,bad){const m=$('secMsg');m.textContent=t||'';m.style.color=bad?'var(--bad)':'var(--ok)';}
