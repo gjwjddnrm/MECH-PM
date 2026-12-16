@@ -384,7 +384,7 @@ function exportCsv(){const ym=S.month,dates=monthDays(ym),keys=dates.filter(k=>S
 
 /* ---------- PDF 판독 (이 컴퓨터 안에서만) ---------- */
 const PROC_WORDS=['배관','덕트','보온','장비','위생','소방','자동제어','가스','용접','공조','급수','급탕','배수','오수','냉난방','냉온수','기구','도장','관리','설비','방화','스프링클러','소화'];
-const NOT_NAME=new Set(['합계','소계','누계','총계','성명','이름','공종','공정','직종','공수','인원','비고','금일','전일','명일','기계','설비','현장','작업','내용','구분','소속','업체','출력','일보','작업일보','관리','반장','팀장','기사','기능','조공','배관','덕트','보온','장비','위생','소방','가스','용접','공조','기타','오전','오후','야간','연장','날씨','맑음','흐림','비','눈','계','명','일','월','화','수','목','금','토','작성','검토','확인','승인','서명','인','공사','기계실','세대','지하','주차장','합','외','동','층']);
+const NOT_NAME=new Set(['합계','소계','누계','총계','성명','이름','공종','공정','직종','공수','인원','비고','금일','전일','명일','기계','설비','현장','작업','내용','구분','소속','업체','출력','일보','작업일보','관리','반장','팀장','기사','기능','조공','배관','덕트','보온','장비','위생','소방','가스','용접','공조','기타','오전','오후','야간','연장','날씨','맑음','흐림','비','눈','계','명','일','월','화','수','목','금','토','작성','검토','확인','승인','서명','인','공사','기계실','세대','지하','주차장','합','외','동','층','규격','담당','장비명','날짜']);
 /* 양식 칸 이름을 사람 이름으로 읽지 않게: 정확히 같은 낱말 + 4글자 칸 이름 끝말 */
 const LABEL_WORDS=new Set(['담당자','작업자','근로자','관리자','감독자','참석자','확인자','작성자','점검자','책임자','교육자','미분류','현장관리','안전관리','작업공종','작업구간','출력인원','작업내용','작업장소','작업일자','작업시간','교육내용','교육시간','교육장소','위험요인','안전대책','전기소장','기계소장','현장소장','현장대리','대리인','공무','소장','작업명','협력사','협력업체']);
 const LABEL_RE=/^[가-힣]{2}(공종|구간|인원|내용|소장|장소|일자|일시|시간|위치|번호|사항|요인|대책|관리|교육|일지|명단|대리|책임|담당)$/;
@@ -459,23 +459,27 @@ function parsePage(rows){
   const entries=[];const isName=s=>/^[가-힣]{2,4}$/.test(s)&&!NOT_NAME.has(s)&&!isLabel(s)&&!PROC_WORDS.some(w=>s.includes(w))&&!TRADE_RE.test(s)&&!TITLE_RE.test(s);
   const procOf=s=>{const w=PROC_WORDS.find(w=>s.includes(w));return w?s.replace(/\s/g,'').slice(0,12):'';};
   const gongsuOf=s=>{const m=s.match(/^(\d(?:\.\d{1,2})?)$/);if(!m)return null;const v=Number(m[1]);return v>0&&v<=3?v:null;};
-  // 1) 머리줄(성명) 기준 열 맞추기
-  const hi=rows.findIndex(r=>r.items.some(i=>/성\s*명|이\s*름|근로자명/.test(i.s)));
-  if(hi>=0){
-    const head=rows[hi].items;const cols=[];
-    for(const it of head){const s=it.s.replace(/\s/g,'');const cx=it.x+it.w/2;
-      if(/성명|이름|근로자명/.test(s))cols.push({k:'name',cx});else if(/공종|공정|작업구분|공사종류|공사명/.test(s))cols.push({k:'process',cx});
-      else if(/직종|직책|직급/.test(s))cols.push({k:'trade',cx});else if(/공수|출력/.test(s))cols.push({k:'gongsu',cx});else if(/^(작업)?(내용|사항)$|^작업내용/.test(s))cols.push({k:'work',cx});else cols.push({k:'x',cx});}
-    // 성명 열이 여러 개면(좌우 2단 양식) 묶음별로 나눔
-    const groups=[];let g=null;for(const c of cols.sort((a,b)=>a.cx-b.cx)){if(!g||(c.k==='name'&&g.cols.some(x=>x.k==='name'))){g={cols:[],carry:''};groups.push(g);}g.cols.push(c);}
-    for(const r of rows.slice(hi+1)){if(/합\s*계|소\s*계|총\s*계/.test(r.text))continue;
-      const cells=groups.map(()=>({}));
-      for(const it of r.items){const cx=it.x+it.w/2;let best=null,bd=1e9,bg=0;
-        groups.forEach((gr,gi)=>gr.cols.forEach(c=>{const dd=Math.abs(c.cx-cx);if(dd<bd){bd=dd;best=c;bg=gi;}}));
-        if(best&&best.k!=='x')cells[bg][best.k]=((cells[bg][best.k]||'')+' '+it.s).trim();}
-      cells.forEach((c,gi)=>{const gr=groups[gi];if(c.process&&procOf(c.process))gr.carry=c.process.replace(/\s/g,'');
-        const nm=(c.name||'').replace(/\s/g,'');if(!isName(nm))return;
-        entries.push({name:nm,process:(c.process&&c.process.replace(/\s/g,''))||gr.carry||'',trade:(c.trade||'').replace(/\s/g,''),work:(c.work||'').slice(0,60),gongsu:gongsuOf((c.gongsu||'').trim())??1,count:1});});}
+  // 1) 머리줄의 '성명' 칸을 하나하나 찾아, 그 열을 그대로 아래로 읽는다.
+  //    (출역표가 좌우·여러 벌이고 장비표가 겹쳐 있는 안전교육·TBM 양식까지 안전하게 처리)
+  const colOf=it=>Math.round(it.x/100), nrm=s=>s.replace(/\s/g,'');
+  const heads=[];
+  rows.forEach((r,ri)=>{for(const it of r.items)if(/^(성명|이름|근로자명)$/.test(nrm(it.s)))heads.push({ri,nc:colOf(it)});});
+  if(heads.length){
+    const seen=new Set();
+    for(const hd of heads){
+      const hr=rows[hd.ri].items.map(it=>({c:colOf(it),s:nrm(it.s)}));
+      // 같은 머리줄에서 이 '성명' 칸에 가장 가까운 직종(왼쪽)·작업내용(오른쪽)·공수·공종 칸 (8칸 이내)
+      const pick=(ok,side)=>{let b=null,bd=1e9;for(const o of hr){if(!ok(o.s))continue;if(side<0&&o.c>=hd.nc||side>0&&o.c<=hd.nc)continue;const d=Math.abs(o.c-hd.nc);if(d<bd){bd=d;b=o.c;}}return bd<=8?b:null;};
+      const tc=pick(s=>/^(직종|직책|직급)$/.test(s),-1), wc=pick(s=>/내용|사항/.test(s),1),
+            gc=pick(s=>/공수|출력/.test(s),0), pc=pick(s=>/공종|공정|작업구분|공사종류|공사명/.test(s),0);
+      let carry='',blank=0;
+      for(let ri=hd.ri+1;ri<rows.length;ri++){const r=rows[ri];if(/합\s*계|소\s*계|총\s*계/.test(r.text))break;
+        const get=c=>{if(c==null)return'';const it=r.items.find(i=>colOf(i)===c);return it?nrm(it.s):'';};
+        const nm=get(hd.nc), pr=get(pc); if(pr&&procOf(pr))carry=pr;
+        if(!nm){if(++blank>=25)break;continue;} blank=0;
+        if(!isName(nm)||seen.has(nm))continue; seen.add(nm);
+        entries.push({name:nm,process:(pr&&procOf(pr)?pr:'')||carry||'',trade:get(tc),work:get(wc).slice(0,60),gongsu:gongsuOf(get(gc))??1,count:1});}
+    }
     if(entries.length)return{entries,how:'표 머리줄(성명) 기준'};
   }
   // 2) 줄 단위로 이름 찾기
@@ -712,7 +716,7 @@ async function handleFiles(files){
     if(/\.xls$/i.test(f.name)){msgs.push(`${f.name}: 예전 엑셀(.xls)은 엑셀에서 [다른 이름으로 저장 → Excel 통합 문서(.xlsx)]로 저장한 뒤 올려 주세요.`);continue;}
     if(isXlsx(f)){try{progMsg(`${f.name} 읽는 중…`);const pages=await readXlsx(f);const byDate={};let lastDate=findDate('',f.name);
         for(const rows of pages){const d=findDate(rows.map(r=>r.text).join('\n'),'')||findDate(rows.sheet||'','')||lastDate;lastDate=d;(byDate[d]=byDate[d]||[]).push(rows);}
-        for(const [d,pgs] of Object.entries(byDate)){let entries=[],how='';for(const rows of pgs){const r=parsePage(rows);entries=entries.concat(r.entries);how=r.how;}
+        for(const [d,pgs] of Object.entries(byDate)){let entries=[],how='';for(const rows of pgs){const r=parsePage(rows);entries=entries.concat(r.entries);if(r.entries.length||!how)how=r.how;}
           const seen=new Set();entries=entries.filter(e=>{const k=e.name+'|'+e.process;if(seen.has(k))return false;seen.add(k);return true;});
           S.drafts.push({date:d,file:'',fileObj:f,fileName:f.name,pages:null,pageCount:null,entries:entries.length?entries:[{name:'',process:'',trade:'',gongsu:1,count:1}],
             notes:entries.length?`엑셀 자동 판독 ${entries.length}명 (${how}). 원본과 비교해 확인해 주세요.${entries.some(e=>!e.process)?' 공정이 비어 있는 줄이 있습니다.':''}${d?'':' 날짜를 찾지 못했습니다. 날짜를 넣어 주세요.'}`:'이름을 찾지 못했습니다. 직접 입력해 주세요.'});added++;}
@@ -735,7 +739,7 @@ async function handleFiles(files){
         if(ds&&ds.length){ds.sort((a,b)=>(a.date||'9').localeCompare(b.date||'9'));S.drafts.push(...ds);added+=ds.length;pages.doc.destroy();continue;}}
       const nDates=Object.keys(byDate).length;pages.doc.destroy();
       for(const [d,pgs] of Object.entries(byDate)){let entries=[],how='';
-        for(const rows of pgs){const r=parsePage(rows);entries=entries.concat(r.entries);how=r.how;}
+        for(const rows of pgs){const r=parsePage(rows);entries=entries.concat(r.entries);if(r.entries.length||!how)how=r.how;}
         const seen=new Set();entries=entries.filter(e=>{const k=e.name+'|'+e.process;if(seen.has(k))return false;seen.add(k);return true;});
         S.drafts.push({date:d,file:'',fileObj:f,fileName:f.name,pages:nDates>1?pgIdx[d]:null,pageCount:pages.length,entries:entries.length?entries:[{name:'',process:'',trade:'',gongsu:1,count:1}],
           notes:entries.length?`자동 판독 ${entries.length}명 (${how}). 양식에 따라 틀릴 수 있으니 원본과 비교해 확인해 주세요.${entries.some(e=>!e.process)?' 공정이 비어 있는 줄이 있습니다.':''}`:'이름을 찾지 못했습니다. 직접 입력해 주세요.'});added++;}
