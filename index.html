@@ -357,6 +357,19 @@ table.form.led-site{margin-top:6px}
 .ledband.open{background:#fdece9;color:#9a2a1c;border:1px solid #f3c2b8}
 .ledband.done{background:#eaf3ee;color:#1f5a3a;border:1px solid #bfe0cd}
 table.issled td .ledph{color:#0b57d0;font-size:11px;white-space:nowrap} table.issled .nw{white-space:nowrap} table.issled td.over{color:var(--bad,#c8372d);font-weight:600}
+
+/* 스크린샷 붙여넣기 칸 */
+.phpaste{height:76px;display:flex;align-items:center;justify-content:center;padding:0 12px;border:1px dashed var(--line);border-radius:8px;color:var(--muted);font-size:12px;text-align:center;cursor:text;background:var(--panel)}
+.phpaste:focus{outline:2px solid var(--brand,#f2592a);outline-offset:1px;color:var(--ink)}
+/* 미리보기 모드 버튼 */
+.pv-r{display:flex;gap:6px} .pv-r button.on{background:var(--brand,#f2592a);color:#fff;border-color:transparent}
+/* 사진대지 격자 */
+.phgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}
+.phcell{margin:0;border:1px solid #c9d0dc;border-radius:6px;overflow:hidden;background:#fff;display:flex;flex-direction:column;height:252px}
+.phcell .phimg{flex:1;min-height:0;width:100%;object-fit:contain;background:#f4f6fa;cursor:zoom-in;display:block}
+.phcell figcaption{padding:4px 8px;font-size:11.5px;color:#333;border-top:1px solid #e3e6ee;font-family:var(--mono)}
+@media print{.phcell{height:250px;break-inside:avoid}}
+
  .iedit label{display:grid;gap:3px;font-size:12px;color:var(--muted)} .ieg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px} .iebt{display:flex;gap:6px;align-items:center} .iedit textarea{resize:vertical;font:inherit;color:var(--ink)}
 .pdctl{display:inline-flex;gap:4px;align-items:center;flex-wrap:wrap} .pdctl input[type=date]{width:auto} .pdctl input[type=month]{width:auto} .recrng .pdctl{display:flex;flex-wrap:nowrap;width:100%} .recrng .pdctl input[type=month]{flex:1 1 0;min-width:0;width:0;font-size:13px;padding-left:6px;padding-right:4px}
 .subbar{padding:10px 12px;gap:8px;border-color:var(--brand,#f2592a)} .sbrow{display:flex;gap:6px;align-items:center} .sbrow b{white-space:nowrap;font-size:13px} .sbrow select{flex:1;min-width:0;font-weight:700} .sbform{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) auto auto;gap:6px}
@@ -586,6 +599,6 @@ table.s3g{width:100%;border-collapse:collapse;table-layout:fixed;font-size:9.5px
 <script src="lib/pdf.worker.min.js?v=feabdf3097" integrity="sha384-SnzOobpRMLXZ52iJvZm/C0fYw0OQemTXzTjIsdsfMcrCtCEe9qgzxTd3RSklO5x2" crossorigin="anonymous"></script>
 <script src="sec.js?v=b45179e9d3" integrity="sha384-7Ptr6G5o90I4RmRr2iz5jsOuHDmbIJ6SnPgLM8NoAD+a+GURo/v4r/twm3qmtcJW" crossorigin="anonymous"></script>
 <script src="meeting.js?v=914610ae53" integrity="sha384-6sFH/Tim3McTCsa9jeMgVjjudOPbjwTqEFTpqZtG+3GLXuhqJygGlU1V/FnpbMU/" crossorigin="anonymous"></script>
-<script src="app.js?v=4a25e810fd" integrity="sha384-YKdH08aaOpultj2l/28rOpgnsKpCZlGy4jSpsdFTMx285Q9RiPahFhGrydv1RZi+" crossorigin="anonymous"></script>
+<script src="app.js?v=5001cd492e" integrity="sha384-PYtBevyb7WG5ko6Dl/Bp7QoY4xEASUzIfoCYGj9ncWm5RXT1oxEOt8ypZdC4sqn7" crossorigin="anonymous"></script>
 </body>
 </html>

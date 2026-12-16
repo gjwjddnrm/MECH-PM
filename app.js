@@ -829,7 +829,10 @@ MODULES.push({
           h('div',{class:'f',style:'align-self:end;padding-bottom:10px'},h('b',{id:'iDueLeft',class:'num',style:'color:var(--accent)'}))),
         h('div',{class:'qdue'},...[['3일',3],['1주',7],['2주',14],['1달',30]].map(([t,n])=>h('button',{type:'button',class:'ghost',onclick:()=>{const x=parse(TODAY);x.setDate(x.getDate()+n);const v=`${x.getFullYear()}-${pad(x.getMonth()+1)}-${pad(x.getDate())}`;const i=f.querySelector('#iDue');i.value=v;i.dispatchEvent(new Event('input'));}},`+${t}`))),
         h('div',{class:'fa'},h('button',{class:'primary',type:'submit'},'등록')));p.append(f);}}],
-  preview(box){box.append(h('div',{class:'pv-head'},h('div',{class:'l'},h('b',null,'미리보기'),` · A4${S.issCo?' · '+issLabel(S.issCo):' · 전체 업체'}`)));
+  preview(box){const mode=S.issMode==='photos'?'photos':'ledger';
+    const tb=(m,t)=>h('button',{type:'button',class:'ghost'+(mode===m?' on':''),onclick:()=>{S.issMode=m;refresh();}},t);
+    box.append(h('div',{class:'pv-head'},h('div',{class:'l'},h('b',null,'미리보기'),` · A4${S.issCo?' · '+issLabel(S.issCo):' · 전체 업체'}`),h('div',{class:'pv-r'},tb('ledger','관리대장'),tb('photos','사진대지'))));
+    if(mode==='photos'){photoSheets(box);return;}
     const src=S.issues.filter(i=>!S.issCo||issCo(i)===S.issCo),cos=issueCos();
     const view=S.issView||'due',srt=view==='due'?issSort:(a,b)=>cos.indexOf(issCo(a))-cos.indexOf(issCo(b))||issSort(a,b);
     const open=src.filter(i=>!i.resolved).sort(srt),done=src.filter(i=>i.resolved).sort((a,b)=>(b.resolvedAt||'').localeCompare(a.resolvedAt||'')||srt(a,b));
@@ -1413,6 +1416,24 @@ function issLedgerPages(pages,label,items,isDone){
     if(i===start)i++;chunks.push(items.slice(start,i));meas.removeChild(paper);}
   document.body.removeChild(meas);const tot=chunks.length;let no=1;
   chunks.forEach((ch,pi)=>{pages.push(ledPage(label,items.length,ch,isDone,pi+1,tot,no));no+=ch.length;});}
+/* ---------- 사진대지(기계-6): 항목별 사진을 A4로 ---------- */
+function photoImg(path){const im=h('img',{class:'phimg',alt:'사진',loading:'lazy',onclick:()=>viewPhoto(path)});
+  Sec.readBlob(path,'image/jpeg').then(b=>{if(b)im.src=URL.createObjectURL(b);}).catch(()=>{im.alt='사진 열기 실패';});return im;}
+function photoInfoTable(it){const c=S.cfg,st=it.resolved?('해결'+(it.resolvedAt?` (${it.resolvedAt})`:'')):'미결';
+  return h('table',{class:'form led-site'},h('tbody',null,
+    h('tr',null,h('th',{text:'현장명',style:'width:84px'}),h('td',{text:c.site||''}),h('th',{text:'협력업체',style:'width:68px'}),h('td',{text:issLabel(issCo(it))}),h('th',{text:'상태',style:'width:48px'}),h('td',{style:'width:150px',text:st})),
+    h('tr',null,h('th',{text:'발생일'}),h('td',{class:'num',text:it.date||''}),h('th',{text:'구분'}),h('td',{text:(LV[it.level]||LV.info)[0]}),h('th',{text:'마감'}),h('td',{class:'num',text:it.due||''})),
+    h('tr',null,h('th',{text:'내용'}),h('td',{colSpan:5,text:it.text||''}))));}
+function photoSheets(box){
+  const src=S.issues.filter(i=>(!S.issCo||issCo(i)===S.issCo)&&(i.photos||[]).length);
+  if(!src.length){const p=h('div',{class:'paper'});p.append(docTitle('기계-6','현장 사진대지',`${TODAY} 기준`),h('div',{class:'p-empty',text:'사진이 첨부된 이슈가 없습니다. 이슈 [수정]에서 사진을 넣어 주세요.'}));box.append(h('div',{class:'paper-wrap'},p));return;}
+  const cos=issueCos(),view=S.issView||'due',srt=view==='due'?issSort:(a,b)=>cos.indexOf(issCo(a))-cos.indexOf(issCo(b))||issSort(a,b);
+  [...src].sort(srt).forEach(it=>{const phs=it.photos||[],PER=6,tot=Math.ceil(phs.length/PER);
+    for(let i=0;i<phs.length;i+=PER){const part=phs.slice(i,i+PER),no=i/PER+1,p=h('div',{class:'paper'});
+      p.append(docTitle('기계-6','현장 사진대지',`${TODAY} 기준`),photoInfoTable(it),
+        h('div',{class:'ledband open'},h('b',{text:'■ 사진'}),h('span',{text:`${phs.length}장`+(tot>1?` · ${no}/${tot}쪽`:'')})),
+        h('div',{class:'phgrid'},...part.map((ph,k)=>h('figure',{class:'phcell'},photoImg(ph.path),h('figcaption',{text:`사진 ${i+k+1}`})))));
+      box.append(h('div',{class:'paper-wrap'},p));}});}
 function issEditForm(it){const cos=[...new Set([...S.issues.map(i=>(i.company||'').trim()).filter(Boolean),...companyNames(),...subs().map(x=>x.name)])].sort((a,b)=>a.localeCompare(b,'ko'));
   const co=h('input',{type:'text',id:'ieC',list:'ieCL',maxLength:60,value:it.company||'',placeholder:'비우면 공통','aria-label':'협력업체'}),
     lv=h('select',{id:'ieL','aria-label':'구분'},...Object.entries(LV).map(([k,[t]])=>h('option',{value:k,text:t,selected:(it.level||'info')===k}))),
@@ -1422,19 +1443,24 @@ function issEditForm(it){const cos=[...new Set([...S.issues.map(i=>(i.company||'
   const done=()=>{S.issEdit='';refresh();};
   const commit=(mut,m)=>updIssues(xs=>xs.map(x=>{if(x.id!==it.id)return x;const y={...x,company:co.value.trim().slice(0,60),level:lv.value,text:tx.value.trim()||x.text,date:dt.value||x.date,due:du.value||''};if(rp.value==='M'){y.rep='M';y.repDay=+String(y.due).slice(8);}else{delete y.rep;delete y.repDay;}return mut?mut(y):y;}),m);
   const photos=Array.isArray(it.photos)?it.photos:[];
-  const fi=h('input',{type:'file',accept:'image/*',hidden:true,onchange:async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
-    try{msg.textContent='사진을 넣는 중…';const {blob}=await shrinkImage(f);const path=`이슈사진/${(it.date||TODAY).slice(0,4)}/${it.id}_${uid()}`;await Sec.writeBlob(path,blob);commit(y=>({...y,photos:[...(y.photos||[]),{path,at:new Date().toISOString()}]}),'사진을 넣었습니다.');}
-    catch(err){msg.textContent='사진을 넣지 못했습니다: '+(err.message||err);}}});
+  const addPhotos=async files=>{const arr=[...files||[]].filter(f=>f&&(/^image\//.test(f.type)||/\.(png|jpe?g|webp|gif|bmp|heic|heif)$/i.test(f.name||'')));if(!arr.length)return;
+    try{msg.textContent='사진을 넣는 중…';const added=[];for(const f of arr){const {blob}=await shrinkImage(f);const path=`이슈사진/${(it.date||TODAY).slice(0,4)}/${it.id}_${uid()}`;await Sec.writeBlob(path,blob);added.push({path,at:new Date().toISOString()});}
+      commit(y=>({...y,photos:[...(y.photos||[]),...added]}),`사진 ${added.length}장을 넣었습니다.`);}
+    catch(err){msg.textContent='사진을 넣지 못했습니다: '+(err.message||err);}};
+  const onPaste=e=>{const imgs=[...(e.clipboardData&&e.clipboardData.items||[])].filter(x=>x.type&&x.type.indexOf('image/')===0).map(x=>x.getAsFile()).filter(Boolean);if(imgs.length){e.preventDefault();addPhotos(imgs);}};
+  const fi=h('input',{type:'file',accept:'image/*',multiple:true,hidden:true,onchange:e=>{const fs=e.target.files;e.target.value='';addPhotos(fs);}});
+  const pz=h('div',{class:'phpaste',tabIndex:0,title:'여기를 누르고 Ctrl+V 로 스크린샷을 붙여넣으세요'},'📋 스크린샷 붙여넣기 (Ctrl+V)');pz.addEventListener('paste',onPaste);
   const pwrap=h('div',{class:'iephotos'},...photos.map(ph=>h('div',{class:'iethumbw'},thumbImg(ph.path),
     (b=>{armed(b,'빼기','한 번 더',()=>{const pth=ph.path;commit(y=>({...y,photos:(y.photos||[]).filter(x=>x.path!==pth)}),'사진을 뺐습니다.');Sec.remove&&Sec.remove(pth).catch(()=>{});});return b;})(h('button',{type:'button',class:'ghost danger xmini',title:'사진 빼기'},'빼기')))),
-    h('button',{type:'button',class:'ghost addph',onclick:()=>fi.click()},'📷 사진 추가'),fi);
+    h('button',{type:'button',class:'ghost addph',onclick:()=>fi.click()},'📷 사진 추가'),pz,fi);
   const sv=async()=>{const t=tx.value.trim();if(!t){msg.textContent='내용을 적어 주세요.';tx.focus();return;}
     if(rp.value&&!du.value){msg.textContent='매달 반복은 마감 기한이 있어야 합니다.';du.focus();return;}
     S.issEdit='';await updIssues(xs=>xs.map(x=>{if(x.id!==it.id)return x;const y={...x,company:co.value.trim().slice(0,60),level:lv.value,text:t,date:dt.value||x.date,due:du.value||''};if(rp.value==='M'){y.rep='M';y.repDay=+y.due.slice(8);}else{delete y.rep;delete y.repDay;}return y;}),'이슈를 고쳤습니다.');};
   const del=h('button',{type:'button',class:'ghost'},'삭제');armed(del,'삭제','정말 삭제?',()=>{S.issEdit='';updIssues(xs=>xs.filter(x=>x.id!==it.id),'이슈를 삭제했습니다.');});
   tx.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();sv();}else if(e.key==='Escape')done();});
-  return h('li',{class:'iedit'},h('div',{class:'ieg'},h('label',null,'협력업체',co,h('datalist',{id:'ieCL'},...cos.map(v=>h('option',{value:v})))),h('label',null,'구분',lv),h('label',null,'발생일',dt),h('label',null,'마감 기한',du),h('label',null,'반복',rp)),
-    h('label',null,'내용',tx),h('label',{class:'full'},`사진 (${photos.length})`,pwrap),h('div',{class:'iebt'},del,msg,h('span',{style:'flex:1'}),h('button',{type:'button',onclick:done},'취소'),h('button',{type:'button',class:'primary',onclick:sv},'저장')));}
+  const li=h('li',{class:'iedit'},h('div',{class:'ieg'},h('label',null,'협력업체',co,h('datalist',{id:'ieCL'},...cos.map(v=>h('option',{value:v})))),h('label',null,'구분',lv),h('label',null,'발생일',dt),h('label',null,'마감 기한',du),h('label',null,'반복',rp)),
+    h('label',null,'내용',tx),h('label',{class:'full'},`사진 (${photos.length})`,pwrap),h('div',{class:'iebt'},del,msg,h('span',{style:'flex:1'}),h('button',{type:'button',onclick:done},'취소'),h('button',{type:'button',class:'primary',onclick:sv},'저장')));
+  li.addEventListener('paste',onPaste);return li;}
 function dueInfo(it){if(!it.due)return null;if(it.resolved)return{t:'마감 '+md(it.due),c:'c-mute',d:null};const d=days(TODAY,it.due);
   return{d,t:d>0?`D-${d}`:d===0?'오늘 마감':`${-d}일 지남`,c:d<0?'c-bad':d<=3?'c-warn':'c-info'};}
 const issSort=(a,b)=>(a.resolved-b.resolved)||((a.due||'9999')).localeCompare(b.due||'9999')||(b.date||'').localeCompare(a.date||'');
