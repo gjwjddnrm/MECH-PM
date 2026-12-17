@@ -1645,14 +1645,15 @@ const WMO={0:['맑음','☀️'],1:['대체로 맑음','🌤️'],2:['구름 조
 const wxLoc=()=>{const w=S.cfg.wx;return w&&Number.isFinite(w.lat)&&Number.isFinite(w.lon)?w:null;};
 const wxNum=v=>{const n=Number(v);return v!=null&&Number.isFinite(n)?n:null;};
 async function wxFetch(force){const L=wxLoc();if(!L||WX.busy)return;const key=`${L.lat},${L.lon}`;if(!force&&WX.key===key&&Date.now()-WX.at<3600e3)return;WX.busy=true;WX.err='';
-  const q=m=>`https://api.open-meteo.com/v1/forecast?latitude=${L.lat}&longitude=${L.lon}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,snowfall_sum&timezone=Asia%2FSeoul&forecast_days=7&wind_speed_unit=ms${m?'&models='+m:''}`;
-  try{let d=null,src='기상청(KMA) 예보 모델';
+  const q=m=>`https://api.open-meteo.com/v1/forecast?latitude=${L.lat}&longitude=${L.lon}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,snowfall_sum&timezone=Asia%2FSeoul&forecast_days=7&wind_speed_unit=ms${m?'&models='+m:''}`;
+  try{let d=null,cur=null,src='기상청(KMA) 예보 모델';
     for(const m of ['kma_seamless','kma_gdps','']){const r=await fetch(q(m),{credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',mode:'cors'});if(!r.ok)continue;const j=await r.json();const dd=j&&j.daily;
-      if(dd&&Array.isArray(dd.time)&&Array.isArray(dd.temperature_2m_max)&&dd.temperature_2m_max.some(v=>wxNum(v)!=null)){d=dd;if(!m)src='Open-Meteo 종합 모델 (기상청 자료를 받지 못함)';break;}}
+      if(dd&&Array.isArray(dd.time)&&Array.isArray(dd.temperature_2m_max)&&dd.temperature_2m_max.some(v=>wxNum(v)!=null)){d=dd;cur=j.current||null;if(!m)src='Open-Meteo 종합 모델 (기상청 자료를 받지 못함)';break;}}
     if(!d)throw new Error();
     const days=d.time.slice(0,7).map((t,i)=>({date:/^\d{4}-\d{2}-\d{2}$/.test(t)?t:'',code:wxNum(d.weather_code?.[i]),tmax:wxNum(d.temperature_2m_max?.[i]),tmin:wxNum(d.temperature_2m_min?.[i]),
       rain:wxNum(d.precipitation_sum?.[i]),wind:wxNum(d.wind_speed_10m_max?.[i]),snow:wxNum(d.snowfall_sum?.[i])})).filter(x=>x.date);
-    WX.data={days,src};WX.key=key;WX.at=Date.now();
+    const now=cur&&wxNum(cur.temperature_2m)!=null?{temp:wxNum(cur.temperature_2m),feels:wxNum(cur.apparent_temperature),code:wxNum(cur.weather_code),wind:wxNum(cur.wind_speed_10m),hum:wxNum(cur.relative_humidity_2m),time:typeof cur.time==='string'?cur.time:''}:null;
+    WX.data={days,src,now};WX.key=key;WX.at=Date.now();
     const up=days.filter(x=>x.date>=TODAY&&x.tmin!=null&&x.tmin<0);   // 오늘·이후 영하 예보 → 열선 점검 알림
     if(up.length){const worst=up.reduce((a,x)=>x.tmin<a.tmin?x:a,up[0]),wd=parse(worst.date),hard=worst.tmin<=-12;
       if(WX.coldKey!==key+'|'+worst.date){WX.coldKey=key+'|'+worst.date;setStatus(`❄️ ${hard?'한파':'영하'} 예보 — ${worst.date===TODAY?'오늘':`${wd.getMonth()+1}/${wd.getDate()}(${DOW[wd.getDay()]})`} 최저 ${Math.round(worst.tmin)}°. 동파방지 열선 점검하세요.`,13000);}}}
@@ -1681,6 +1682,10 @@ function weatherCard(){const L=wxLoc(),card=h('div',{class:'hcard wx',id:'wxCard
   const key=`${L.lat},${L.lon}`;
   if(!WX.data||WX.key!==key){card.append(h('div',{class:'empty',text:WX.err||'날씨를 받는 중…'}));if(!WX.err)setTimeout(()=>wxFetch(),0);return card;}
   if(Date.now()-WX.at>3600e3)setTimeout(()=>wxFetch(),0);
+  const nw=WX.data.now;   // 지금(현재) 기온 — 휴대폰 날씨와 바로 비교되도록
+  if(nw&&nw.temp!=null){const [nt,nic]=WMO[nw.code]||['-','·'];
+    card.append(h('div',{class:'wxnow'},h('span',{class:'wxnow-ic',text:nic}),h('span',{class:'wxnow-tp num',text:`${Math.round(nw.temp)}°`}),
+      h('div',{class:'wxnow-d'},h('b',null,'지금 ',h('span',{class:'t',text:nt})),h('small',{text:[nw.feels!=null?`체감 ${Math.round(nw.feels)}°`:'',nw.hum!=null?`습도 ${Math.round(nw.hum)}%`:'',nw.wind!=null?`바람 ${Math.round(nw.wind)}m/s`:'',nw.time?nw.time.slice(11,16)+' 기준':''].filter(Boolean).join(' · ')}))));}
   const cold=WX.data.days.filter(x=>x.date>=TODAY&&x.tmin!=null&&x.tmin<0);   // 오늘·이후 영하 예보일
   if(cold.length){const hard=cold.some(x=>x.tmin<=-12);
     card.append(h('div',{class:'wxcold'+(hard?' hard':'')},
@@ -1694,7 +1699,7 @@ function weatherCard(){const L=wxLoc(),card=h('div',{class:'hcard wx',id:'wxCard
       h('span',{class:'d'+(w===0?' sun':w===6?' sat':''),text:x.date===TODAY?'오늘':`${d.getMonth()+1}/${d.getDate()} ${DOW[w]}`}),h('span',{class:'ic',text:ic}),
       h('span',{class:'tp num'},h('em',{class:'hi',text:x.tmax!=null?Math.round(x.tmax)+'°':'-'}),'/',h('em',{class:'lo',text:x.tmin!=null?Math.round(x.tmin)+'°':'-'})),
       h('span',{class:'rn num',text:rain}),h('span',{class:'wn',text:ws.map(a=>a[0]).join('·')})));}
-  card.append(g,h('p',{class:'mc-note',text:`${WX.data.src.startsWith('기상청')?'기상청 예보 모델':'종합 예보 모델'} · ${new Date(WX.at).toTimeString().slice(0,5)}`+(WX.err?' · 새로 받기 실패':'')+' · 줄에 마우스를 올리면 자세히'}));
+  card.append(g,h('p',{class:'mc-note',text:`${WX.data.src.startsWith('기상청')?'기상청 예보 모델':'종합 예보 모델'} · ${new Date(WX.at).toTimeString().slice(0,5)} 받음 · 숫자는 그날 최고/최저(빨강/파랑), 맨 위는 지금 기온`+(WX.err?' · 새로 받기 실패':'')}));
   return card;}
 function tile(ic,label,color,onclick,extra){return h('button',{class:'tile',onclick},h('span',{class:'ti',style:`background:${color}`},icon(ic)),h('span',{class:'tl',text:label}),extra||null);}
 MODULES.push({
