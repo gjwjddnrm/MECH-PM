@@ -1005,6 +1005,7 @@ function summarySheets(box,ym,show){
   // ---- 기계-3 인원 검색
   if(!show||show==='s3'){const p=h('div',{class:'paper'});p.append(docTitle('기계-3','인원 검색',`${base||ym}까지`));
     const E={};for(const [k,r] of Object.entries(S.reports)){if(k>mEnd)continue;for(const e of dayEnts(r)){const nm=(e.name||'').trim();if(nm)(E[nm]=E[nm]||[]).push([k,e]);}}
+    const AB={};for(const [k,r] of Object.entries(S.reports)){if(k>mEnd)continue;for(const e of absentEnts(r)){const nm=(e.name||'').trim();if(nm)(AB[nm]=AB[nm]||[]).push([k,(e.reason||'').trim()]);}}
     const names=Object.keys(E).sort((a,b)=>a.localeCompare(b,'ko')),q=(S.pq||'').trim();
     p.append(h('div',{class:'psearch'},h('b',{text:'성명 ▶ '}),h('span',{class:'psname',text:q||'—'}),h('small',{text:' (왼쪽 [인원 검색] 탭에서 고르기)'})));
     const hit=q?(E[q]?[q]:names.filter(n=>n.includes(q))):[];
@@ -1012,8 +1013,9 @@ function summarySheets(box,ym,show){
     else if(hit.length!==1)p.append(h('div',{class:'p-empty',text:hit.length?`해당 이름이 ${hit.length}명입니다: ${hit.slice(0,12).join(', ')}${hit.length>12?' 외':''}`:'검색 결과가 없습니다.'}));
     else{const nm=hit[0],L=E[nm].sort((a,b)=>a[0]<b[0]?-1:1),cnt=f=>{const o={};for(const [,e] of L){const v=f(e);if(v)o[v]=(o[v]||0)+1;}return topN(o,1)[0]||'-';};
       const byD={};for(const [k,e] of L){(byD[k]=byD[k]||new Set());const w=workOf(e);if(w)byD[k].add(w);}const ds=Object.keys(byD).sort();
+      const abL=(AB[nm]||[]).sort((a,b)=>a[0]<b[0]?-1:1),abN=abL.length;
       const g=cnt(e=>catOf(e).endsWith('M')?'관리':(oneD()?'작업':'작업 ('+mLabel(catOf(e)==='EW'?'E':'M')+')'));
-      const t1=h('table',{class:'form sm pinfo'},h('tbody',null,...[['업체',cnt(e=>{const r=(e.company||'').trim();return !r||normCoName(r)===normCoName(mp.company)?mp.company||r:r;})],['직종',cnt(e=>e.trade)],['구분',g],['총누계 출역일수',fmt(ds.length)+'일'],['첫 출역일',ds[0]],['최종 출역일',ds[ds.length-1]]].map(([a,b])=>h('tr',null,h('th',{text:a}),h('td',{text:b||'-'})))));
+      const t1=h('table',{class:'form sm pinfo'},h('tbody',null,...[['업체',cnt(e=>{const r=(e.company||'').trim();return !r||normCoName(r)===normCoName(mp.company)?mp.company||r:r;})],['직종',cnt(e=>e.trade)],['구분',g],['총누계 출역일수',fmt(ds.length)+'일'],['결근',abN?fmt(abN)+'일':'0일'],['첫 출역일',ds[0]],['최종 출역일',ds[ds.length-1]]].map(([a,b])=>h('tr',{class:a==='결근'&&abN?'abrow':''},h('th',{text:a}),h('td',{text:b||'-'})))));
       const mc={};for(const k of ds)mc[k.slice(0,7)]=(mc[k.slice(0,7)]||0)+1;const ms=[];for(let m=ds[0].slice(0,7);m<=ym&&ms.length<72;m=ymAdd(m,1))ms.push(m);
       // 위: 인적사항 + 월별 그래프 / 아래: 출역 현황표 (줄 = 월, 칸 = 1~31일, 일수 · 누계) — 기간이 길어져도 모양은 그대로
       // 표 줄: 공기(착공~준공) 전체 — 없으면 첫 출역 달부터 12개월 이상. 40개월 넘으면 조회월이 들어간 40개월. 앞으로의 달은 빈칸
@@ -1025,7 +1027,8 @@ function summarySheets(box,ym,show){
         h('tbody',null,...MR.map(r=>{const [y,mo]=r.m.split('-').map(Number),n=new Date(y,mo,0).getDate();
           return h('tr',{class:r.m===ym?'cur':''},h('th',{text:`${r.m.slice(2,4)}.${r.m.slice(5)}`}),...Array.from({length:31},(_,i)=>{const d=i+1;if(d>n)return h('td',{class:'x'});const k=`${r.m}-${String(d).padStart(2,'0')}`,dw=new Date(y,mo-1,d).getDay(),on=byD[k];
             const hn=holi(k);return h('td',{class:(on?'on':'')+(dw===0||hn?' sun':dw===6?' sat':''),text:'일월화수목금토'[dw],title:[k,hn,on?[...on].join(' · '):''].filter(Boolean).join(' ')});}),h('td',{class:'num',text:r.fut?'':r.n?String(r.n):'-'}),h('td',{class:'num b',text:r.fut?'':String(r.c)}));})));
-      p.append(h('div',{class:'s3grid'},h('div',null,t1,h('div',{class:'hint2',text:'■ 출역일 · 토 파랑 · 일·공휴일 빨강 · 칸에 마우스를 올리면 그날 작업내용'})),
+      const absBox=abN?h('div',{class:'psabs'},h('div',{class:'psabs-h',text:`■ 결근 ${fmt(abN)}일`}),h('table',{class:'form sm'},h('thead',null,h('tr',null,h('th',{text:'일자'}),h('th',{text:'요일'}),h('th',{text:'사유'}))),h('tbody',null,...abL.slice(0,40).map(([k,rs])=>{const w=parse(k).getDay();return h('tr',null,h('td',{class:'c num',text:k.slice(5)}),h('td',{class:'c'+(w===0||holi(k)?' sun':w===6?' sat':''),text:DOW[w]}),h('td',{text:rs||'사유 미기재'}));}),abL.length>40?h('tr',null,h('td',{colSpan:3,text:`외 ${fmt(abL.length-40)}일`})):null))):null;
+      p.append(h('div',{class:'s3grid'},h('div',null,t1,h('div',{class:'hint2',text:'■ 출역일 · 토 파랑 · 일·공휴일 빨강 · 칸에 마우스를 올리면 그날 작업내용'}),absBox),
           h('div',null,h('div',{class:'m1h',text:'월별 출역일수 · 누계'}),monDaysSvg(CR,470,230),lgdP([['월 출역일수',SC.act],['누계 출역일수',SC.elec]]))),
         h('div',{class:'s3mon'},h('div',{class:'m1h',text:`출역 현황표 (${MR[0].m.replace('-','.')} ~ ${MR[MR.length-1].m.replace('-','.')}${GM[0]>a0?' · 앞 달은 누계에 포함':''})`}),grid));}
     box.append(h('div',{class:'paper-wrap'},p));}
