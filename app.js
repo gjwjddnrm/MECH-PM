@@ -76,7 +76,9 @@ const saveTasks=()=>Sec.writeJSON(P.tasks,{items:S.tasks,updated:new Date().toIS
 const saveIssues=()=>Sec.writeJSON(P.issues,{items:S.issues,updated:new Date().toISOString()});
 const saveDailyMonth=ym=>{const o={};for(const [k,v] of Object.entries(S.daily))if(k.startsWith(ym))o[k]=v;return Sec.writeJSON(P.daily(ym),{month:ym,days:o});};
 /* 하루 집계용 명단: 이름 있는 줄이 있으면 이름 있는 사람만 1명씩(같은 이름 한 번), 이름 없는 인원수 줄(예: '▶자재승인 2명')은 빼서 이중 집계를 막음. 이름이 하나도 없는 날만 인원수 줄을 씀 */
-const dayEnts=r=>{const es=r?.entries||[];if(!es.some(e=>(e.name||'').trim()))return es;const seen=new Set();return es.filter(e=>{const n=(e.name||'').trim();if(!n||seen.has(n)||isLabel(n.replace(/\s/g,'')))return false;seen.add(n);return true;});};
+const dayEnts=r=>{const es=r?.entries||[];if(!es.some(e=>(e.name||'').trim()))return es;const seen=new Set();return es.filter(e=>{if(e.absent)return false;const n=(e.name||'').trim();if(!n||seen.has(n)||isLabel(n.replace(/\s/g,'')))return false;seen.add(n);return true;});};
+/* 결근자(사유 기록용) — 집계엔 안 들어가지만 기록·표시용으로 따로 뽑음 */
+const absentEnts=r=>(r?.entries||[]).filter(e=>e.absent&&(e.name||'').trim());
 /* 저장된 명단 정리: 양식 칸 이름 줄 빼기 · 같은 이름은 한 줄로 (빈 칸은 뒤 줄 내용으로 채움). 이름 빈 줄은 그대로 */
 const cleanEnts=es=>{const out=[],by=new Map();for(const e of es||[]){const n=(e.name||'').replace(/\s/g,'');if(!n){out.push(e);continue;}if(isLabel(n))continue;
     const k=by.get(n);if(k){for(const f of ['process','trade','work','company'])if((!k[f]||k[f]==='미분류')&&e[f]&&e[f]!=='미분류')k[f]=e[f];continue;}const c={...e};by.set(n,c);out.push(c);}return out;};
@@ -134,7 +136,7 @@ MODULES.push({
       const list=h('ul',{class:'recs'});let lastM='';
       for(const k of ks){const r=S.reports[k];if(rf!==rt&&k.slice(0,7)!==lastM){lastM=k.slice(0,7);list.append(h('li',{class:'rmh'},h('b',{text:`${lastM.slice(0,4)}년 ${Number(lastM.slice(5))}월`}),h('small',{text:`${ks.filter(x=>x.startsWith(lastM)).length}건`})));}
         list.append(h('li',null,h('input',{type:'checkbox',checked:S.checked.has(k),'aria-label':k+' 선택',onchange:e=>{e.target.checked?S.checked.add(k):S.checked.delete(k);}}),
-          h('div',{class:'m',onclick:()=>openReport(k)},h('b',{class:'num',text:`${k} (${DOW[parse(k).getDay()]})`}),h('span',{title:(r.entries||[]).map(e=>e.name).filter(Boolean).join(', '),text:`${reportCount(r)}명 (${shortNames((r.entries||[]).map(e=>e.name).filter(Boolean))}) · 공수 ${fmt(reportGongsu(r))} · ${repFiles(r).length?repFiles(r).map(f=>f.name||'원본 PDF').join(', '):(r.fileName?r.fileName+' (원본 없음)':'직접 입력')}`})),
+          h('div',{class:'m',onclick:()=>openReport(k)},h('b',{class:'num',text:`${k} (${DOW[parse(k).getDay()]})`}),h('span',{title:dayEnts(r).map(e=>e.name).filter(Boolean).join(', '),text:`${reportCount(r)}명 (${shortNames(dayEnts(r).map(e=>e.name).filter(Boolean))}) · 공수 ${fmt(reportGongsu(r))}${absentEnts(r).length?` · 결근 ${absentEnts(r).length}`:''} · ${repFiles(r).length?repFiles(r).map(f=>f.name||'원본 PDF').join(', '):(r.fileName?r.fileName+' (원본 없음)':'직접 입력')}`})),
           h('div',{class:'racts'},origBtn(repFiles(r)),h('button',{class:'ghost',onclick:()=>openReport(k)},'수정'))));}
       const del=h('button',{class:'danger block'},'체크한 기록 삭제');
       armed(del,'체크한 기록 삭제','한 번 더 누르면 삭제합니다',async()=>{for(const k of [...S.checked]){const fs=repFiles(S.reports[k]||{});if(await save(async()=>{await Sec.remove(P.report(k));for(const f of fs)await Sec.remove(f.path);})){delete S.reports[k];S.checked.delete(k);}}refresh();});
@@ -300,7 +302,7 @@ function reviewBar(d){if(!needsCheck(d))return d.ok?h('div',{class:'rvok'},h('sp
   return h('div',{class:'rvbar'},h('span',{class:'hint2',text:d.date?'그림과 비교해 고칠 곳을 고친 뒤, 문제없으면 누르세요. 노란 칸 · ⚠ 표시가 지워집니다.':'작업일자를 먼저 넣어야 확인 완료할 수 있어요.'}),
     h('span',{style:'flex:1'}),h('button',{disabled:!d.date,onclick:()=>go(false)},'확인 완료 · 저장'),h('button',{class:'primary',disabled:!d.date,onclick:()=>go(true)},'확인 완료 · 다음 →'));}
 function draftCard(d,di){
-  const cnt=()=>`${d.entries.reduce((s,e)=>s+(Number(e.count)||1),0)}명`;
+  const cnt=()=>{const w=d.entries.reduce((s,e)=>s+(e.absent?0:(Number(e.count)||1)),0),a=d.entries.filter(e=>e.absent&&(e.name||'').trim()).length;return `${w}명${a?` · 결근 ${a}`:''}`;};
   const chip=h('span',{class:'chip c-info',text:cnt()});
   const ss=h('span',{class:'savestate',id:'saveState'});saveStateText(d,ss);
   const ch=()=>queueSave(d);   // 고칠 때마다 자동 저장 (잠깐 멈추면 저장)
@@ -309,8 +311,14 @@ function draftCard(d,di){
       if(k==='process'&&!(d.company||'').trim()){const c=companyForProc(e.process);if(c){d.company=c;const ci=$('dCo'+di);if(ci)ci.value=c;}}   // 공정 → 업체 자동
       chip.textContent=cnt();ch();}},attrs||{})));
     const proc=mk('process','text',{placeholder:'배관'});proc.firstChild.setAttribute('list','procList');
-    tb.append(h('tr',null,h('td',{class:'n',text:ei+1}),mk('name','text',{placeholder:'(이름 없음)'}),proc,mk('trade'),mk('work','text',{placeholder:'현장관리'}),mk('count','number',{step:'1',min:'1',style:'width:54px'}),
-      h('td',null,h('button',{class:'ghost','aria-label':'이 줄 삭제',title:'이 줄 삭제',onclick:()=>{d.entries.splice(ei,1);queueSave(d,0);refresh();}},'✕'))));});
+    const ab=!!e.absent;
+    const workCell=ab
+      ?h('td',null,h('input',{type:'text',class:'reason',value:e.reason||'',placeholder:'결근 사유 (예: 병가 · 개인사정 · 무단)',id:`d${di}_${ei}_reason`,oninput:ev=>{e.reason=ev.target.value;ch();}}))
+      :mk('work','text',{placeholder:'현장관리'});
+    const cntCell=ab?h('td',null,h('span',{class:'abc',text:'결근'})):mk('count','number',{step:'1',min:'1',style:'width:54px'});
+    const absBtn=h('button',{class:'ghost','aria-label':ab?'결근 해제':'결근 처리',title:ab?'결근 해제 (다시 출력으로)':'결근 처리 (사유 적기)',onclick:()=>{e.absent=!ab;if(e.absent){e.count=0;}else{e.count=1;e.reason='';}chip.textContent=cnt();queueSave(d,0);refresh();}},ab?'↩':'🚫');
+    tb.append(h('tr',{class:ab?'absent':''},h('td',{class:'n',text:ei+1}),mk('name','text',{placeholder:'(이름 없음)'}),proc,mk('trade'),workCell,cntCell,
+      h('td',{class:'rowbtns'},absBtn,h('button',{class:'ghost','aria-label':'이 줄 삭제',title:'이 줄 삭제',onclick:()=>{d.entries.splice(ei,1);queueSave(d,0);refresh();}},'✕'))));});
   t.append(tb);
   const prev=Object.keys(S.reports).filter(k=>k<(d.date||TODAY)).sort().pop();
   return h('div',{class:'card'},h('h3',null,h('span',null,d.full?'작업일보 수정':d.saved?'작업일보 (자동 저장됨)':'새 작업일보'),chip),
@@ -324,7 +332,7 @@ function draftCard(d,di){
     d.preview&&d.preview.length?h('details',{class:'scanprev'},h('summary',{text:'원본 스캔 그림 전체 보기'}),...d.preview.map(u=>/^data:image\/jpeg;base64,/.test(u)?h('img',{src:u,alt:'스캔 원본'}):null)):null,
     h('div',{class:'scroll'},t),
     h('div',{class:'row2'},h('button',{onclick:()=>{const l=d.entries[d.entries.length-1]||{};d.entries.push({name:'',process:l.process||'',trade:'',gongsu:1,count:1});refresh();}},'+ 줄 추가'),
-      h('button',{disabled:!prev,title:prev?`${prev} 명단을 그대로 가져옵니다`:'',onclick:()=>{d.entries=(S.reports[prev].entries||[]).map(e=>({...e}));queueSave(d,0);refresh();}},prev?`전날(${md(prev)}) 명단 불러오기`:'이전 기록 없음')),
+      h('button',{disabled:!prev,title:prev?`${prev} 명단을 그대로 가져옵니다`:'',onclick:()=>{d.entries=(S.reports[prev].entries||[]).map(e=>{const {absent,reason,...r}=e;return {...r,count:Math.max(1,Math.round(Number(r.count)||1))};});queueSave(d,0);refresh();}},prev?`전날(${md(prev)}) 명단 불러오기`:'이전 기록 없음')),
     h('div',{class:'fa',style:'align-items:center'},ss,h('button',{class:'ghost',title:d.saved?'저장된 기록은 그대로 두고 이 목록에서만 뺍니다':'저장하지 않고 버립니다',onclick:async()=>{await flushSave(d);S.drafts.splice(S.drafts.indexOf(d),1);if(!S.drafts.length)S.tab.manpower='load';refresh();}},d.saved?'목록에서 빼기':'버리기')));
 }
 /* ---------- 자동 저장 ---------- */
@@ -337,7 +345,9 @@ function runSave(d){const p=(saveChains.get(d)||Promise.resolve()).then(async()=
   if(cur().id==='manpower')renderPreviewOnly();renderMenu();});saveChains.set(d,p.catch(()=>{}));return p;}
 async function flushSave(d){if(saveTimers.has(d)){clearTimeout(saveTimers.get(d));saveTimers.delete(d);await runSave(d);}else await (saveChains.get(d)||Promise.resolve());}
 async function flushAllSaves(){for(const d of [...saveTimers.keys()])await flushSave(d);}
-const cleanEntries=d=>d.entries.filter(e=>(e.name||'').trim()||(e.process||'').trim()).map(e=>{const co=(d.company||'').trim()||(e.company||'').trim()||companyForProc(e.process);return{name:(e.name||'').trim(),process:(e.process||'').trim()||procForCompany(co)||'미분류',company:co,trade:(e.trade||'').trim(),work:(e.work||'').trim().slice(0,60),gongsu:1,count:Math.max(1,Math.round(Number(e.count)||1))};});
+const cleanEntries=d=>d.entries.filter(e=>(e.name||'').trim()||(e.process||'').trim()).map(e=>{const co=(d.company||'').trim()||(e.company||'').trim()||companyForProc(e.process);
+  if(e.absent&&(e.name||'').trim())return{name:(e.name||'').trim(),process:(e.process||'').trim()||procForCompany(co)||'미분류',company:co,trade:(e.trade||'').trim(),work:'',gongsu:0,count:0,absent:true,reason:(e.reason||'').trim().slice(0,60)};
+  return{name:(e.name||'').trim(),process:(e.process||'').trim()||procForCompany(co)||'미분류',company:co,trade:(e.trade||'').trim(),work:(e.work||'').trim().slice(0,60),gongsu:1,count:Math.max(1,Math.round(Number(e.count)||1))};});
 /* 작성 중인 한 날짜를 저장 기록에 반영. full(기록 수정) = 그 날짜 전체를 바꿈, 아니면 같은 업체(공정) 줄만 바꾸고 다른 업체 줄은 그대로 둠 */
 async function storeDraft(d){
   d._err='';if(!d.date||!isDate(d.date)||isNaN(parse(d.date)))return false;
@@ -377,9 +387,11 @@ async function saveAllDrafts(){await flushAllSaves();const list=S.drafts.filter(
 function exportCsv(){const ym=S.month,dates=monthDays(ym),keys=dates.filter(k=>S.reports[k]);const {people}=aggregate(keys);
   const esc=v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
   const rows=[['일자','요일','성명','공정','직종','작업내용','구분','공수','인원']];
-  for(const k of keys)for(const e of S.reports[k].entries||[])rows.push([k,DOW[parse(k).getDay()],e.name,e.process,e.trade,e.work||'',GRP[grpOf(e)].label,1,e.count]);
+  for(const k of keys)for(const e of dayEnts(S.reports[k]))rows.push([k,DOW[parse(k).getDay()],e.name,e.process,e.trade,e.work||'',GRP[grpOf(e)].label,1,e.count]);
   rows.push([]);rows.push(['성명','출력일수','공수합계',...dates.map(k=>Number(k.slice(8)))]);
   for(const P of Object.values(people).sort((a,b)=>a.name.localeCompare(b.name,'ko')))rows.push([P.name,P.days,P.g,...dates.map(k=>P.byDay[k]?P.byDay[k].g:'')]);
+  const abs=[];for(const k of keys)for(const e of absentEnts(S.reports[k]))abs.push([k,DOW[parse(k).getDay()],e.name,e.trade||'',e.reason||'']);
+  if(abs.length){rows.push([]);rows.push(['■ 결근']);rows.push(['일자','요일','성명','직종','사유']);rows.push(...abs);}
   download(`출력집계_${ym}.csv`,'\ufeff'+rows.map(r=>r.map(esc).join(',')).join('\r\n'),'text/csv;charset=utf-8');}
 
 /* ---------- PDF 판독 (이 컴퓨터 안에서만) ---------- */
