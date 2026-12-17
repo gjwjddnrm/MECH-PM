@@ -1023,12 +1023,13 @@ function summarySheets(box,ym,show){
       let GM=[];for(let m=a0;m<=a1&&GM.length<120;m=ymAdd(m,1))GM.push(m);if(GM.length>40){const iy=Math.max(0,GM.indexOf(ym));const st=Math.max(0,Math.min(GM.length-40,iy-39+Math.min(39,GM.length-1-iy)));GM=GM.slice(st,st+40);}
       let acc=Object.entries(mc).reduce((a,[m,n])=>m<GM[0]?a+n:a,0);const MR=GM.map(m=>{const fut=m>ym;if(!fut)acc+=mc[m]||0;return{m,n:mc[m]||0,c:fut?null:acc,fut};});
       const CR=MR.filter(r=>!r.fut),rh=Math.max(12,Math.min(40,Math.floor(510/MR.length)));p.classList.add('s3p');
+      const abM={};abL.forEach(([k,rs])=>{abM[k]=rs||'';});
       const grid=h('table',{class:'s3g',style:`--rh:${rh}px`},h('thead',null,h('tr',null,h('th',{text:'월'}),...Array.from({length:31},(_,i)=>h('th',{text:String(i+1)})),h('th',{text:'일수'}),h('th',{text:'누계'}))),
         h('tbody',null,...MR.map(r=>{const [y,mo]=r.m.split('-').map(Number),n=new Date(y,mo,0).getDate();
           return h('tr',{class:r.m===ym?'cur':''},h('th',{text:`${r.m.slice(2,4)}.${r.m.slice(5)}`}),...Array.from({length:31},(_,i)=>{const d=i+1;if(d>n)return h('td',{class:'x'});const k=`${r.m}-${String(d).padStart(2,'0')}`,dw=new Date(y,mo-1,d).getDay(),on=byD[k];
-            const hn=holi(k);return h('td',{class:(on?'on':'')+(dw===0||hn?' sun':dw===6?' sat':''),text:'일월화수목금토'[dw],title:[k,hn,on?[...on].join(' · '):''].filter(Boolean).join(' ')});}),h('td',{class:'num',text:r.fut?'':r.n?String(r.n):'-'}),h('td',{class:'num b',text:r.fut?'':String(r.c)}));})));
+            const hn=holi(k),ab=!on&&abM[k]!=null;return h('td',{class:(on?'on':ab?'ab':'')+(dw===0||hn?' sun':dw===6?' sat':''),text:'일월화수목금토'[dw],title:[k,hn,on?[...on].join(' · '):'',ab?('결근'+(abM[k]?' · '+abM[k]:'')):''].filter(Boolean).join(' ')});}),h('td',{class:'num',text:r.fut?'':r.n?String(r.n):'-'}),h('td',{class:'num b',text:r.fut?'':String(r.c)}));})));
       const absBox=abN?h('div',{class:'psabs'},h('div',{class:'psabs-h',text:`■ 결근 ${fmt(abN)}일`}),h('table',{class:'form sm'},h('thead',null,h('tr',null,h('th',{text:'일자'}),h('th',{text:'요일'}),h('th',{text:'사유'}))),h('tbody',null,...abL.slice(0,40).map(([k,rs])=>{const w=parse(k).getDay();return h('tr',null,h('td',{class:'c num',text:k.slice(5)}),h('td',{class:'c'+(w===0||holi(k)?' sun':w===6?' sat':''),text:DOW[w]}),h('td',{text:rs||'사유 미기재'}));}),abL.length>40?h('tr',null,h('td',{colSpan:3,text:`외 ${fmt(abL.length-40)}일`})):null))):null;
-      p.append(h('div',{class:'s3grid'},h('div',null,t1,h('div',{class:'hint2',text:'■ 출역일 · 토 파랑 · 일·공휴일 빨강 · 칸에 마우스를 올리면 그날 작업내용'}),absBox),
+      p.append(h('div',{class:'s3grid'},h('div',null,t1,h('div',{class:'hint2',text:'■ 출역일 파란칸 · 결근일 빨간칸 · 토 파랑·일/공휴일 빨강 글자 · 칸에 마우스를 올리면 작업내용/사유'}),absBox),
           h('div',null,h('div',{class:'m1h',text:'월별 출역일수 · 누계'}),monDaysSvg(CR,470,230),lgdP([['월 출역일수',SC.act],['누계 출역일수',SC.elec]]))),
         h('div',{class:'s3mon'},h('div',{class:'m1h',text:`출역 현황표 (${MR[0].m.replace('-','.')} ~ ${MR[MR.length-1].m.replace('-','.')}${GM[0]>a0?' · 앞 달은 누계에 포함':''})`}),grid));}
     box.append(h('div',{class:'paper-wrap'},p));}
