@@ -1652,11 +1652,14 @@ async function wxFetch(force){const L=wxLoc();if(!L||WX.busy)return;const key=`$
     if(!d)throw new Error();
     const days=d.time.slice(0,7).map((t,i)=>({date:/^\d{4}-\d{2}-\d{2}$/.test(t)?t:'',code:wxNum(d.weather_code?.[i]),tmax:wxNum(d.temperature_2m_max?.[i]),tmin:wxNum(d.temperature_2m_min?.[i]),
       rain:wxNum(d.precipitation_sum?.[i]),wind:wxNum(d.wind_speed_10m_max?.[i]),snow:wxNum(d.snowfall_sum?.[i])})).filter(x=>x.date);
-    WX.data={days,src};WX.key=key;WX.at=Date.now();}
+    WX.data={days,src};WX.key=key;WX.at=Date.now();
+    const up=days.filter(x=>x.date>=TODAY&&x.tmin!=null&&x.tmin<0);   // 오늘·이후 영하 예보 → 열선 점검 알림
+    if(up.length){const worst=up.reduce((a,x)=>x.tmin<a.tmin?x:a,up[0]),wd=parse(worst.date),hard=worst.tmin<=-12;
+      if(WX.coldKey!==key+'|'+worst.date){WX.coldKey=key+'|'+worst.date;setStatus(`❄️ ${hard?'한파':'영하'} 예보 — ${worst.date===TODAY?'오늘':`${wd.getMonth()+1}/${wd.getDate()}(${DOW[wd.getDay()]})`} 최저 ${Math.round(worst.tmin)}°. 동파방지 열선 점검하세요.`,13000);}}}
   catch(e){WX.err='날씨를 받지 못했어요. 인터넷 연결을 확인하고 ↻ 를 눌러 주세요.';}finally{WX.busy=false;}
   const c=$('wxCard');if(c)c.replaceWith(weatherCard());}
 function wxWarn(x){const o=[];if((x.rain??0)>=1)o.push(['우천','c-info','실외·도장·용접 작업 주의']);if((x.snow??0)>0)o.push(['눈','c-info','미끄럼·자재 보양']);
-  if(x.tmin!=null&&x.tmin<=-5)o.push(['한파','c-bad','배관 동파 · 콘크리트 양생 주의']);if(x.tmax!=null&&x.tmax>=33)o.push(['폭염','c-bad','휴식 · 온열질환 주의']);if(x.wind!=null&&x.wind>=10)o.push(['강풍','c-warn','고소 · 양중 작업 주의']);return o;}
+  if(x.tmin!=null&&x.tmin<=-12)o.push(['한파','c-bad','열선 점검 · 배관 동파 · 양생 주의']);else if(x.tmin!=null&&x.tmin<=-5)o.push(['강추위','c-bad','열선 점검 · 배관 동파 주의']);else if(x.tmin!=null&&x.tmin<0)o.push(['영하','c-warn','열선 점검 · 동파 주의']);if(x.tmax!=null&&x.tmax>=33)o.push(['폭염','c-bad','휴식 · 온열질환 주의']);if(x.wind!=null&&x.wind>=10)o.push(['강풍','c-warn','고소 · 양중 작업 주의']);return o;}
 function weatherCard(){const L=wxLoc(),card=h('div',{class:'hcard wx',id:'wxCard'}),re=()=>{const c=$('wxCard');if(c)c.replaceWith(weatherCard());};
   card.append(h('div',{class:'hh'},h('h3',null,'날씨 ',L?h('small',{class:'unit',text:L.label||`${L.lat}, ${L.lon}`}):null),
     h('div',{style:'display:flex;gap:4px'},L&&!S_HOME.wxEdit?h('button',{class:'ghost',title:'다시 받기','aria-label':'날씨 다시 받기',onclick:()=>wxFetch(true)},'↻'):null,
@@ -1678,6 +1681,12 @@ function weatherCard(){const L=wxLoc(),card=h('div',{class:'hcard wx',id:'wxCard
   const key=`${L.lat},${L.lon}`;
   if(!WX.data||WX.key!==key){card.append(h('div',{class:'empty',text:WX.err||'날씨를 받는 중…'}));if(!WX.err)setTimeout(()=>wxFetch(),0);return card;}
   if(Date.now()-WX.at>3600e3)setTimeout(()=>wxFetch(),0);
+  const cold=WX.data.days.filter(x=>x.date>=TODAY&&x.tmin!=null&&x.tmin<0);   // 오늘·이후 영하 예보일
+  if(cold.length){const hard=cold.some(x=>x.tmin<=-12);
+    card.append(h('div',{class:'wxcold'+(hard?' hard':'')},
+      h('b',{class:'wxcold-t',text:`❄️ ${hard?'한파':'영하'} 예보 · 열선 점검 필요`}),
+      h('div',{class:'wxcold-d',text:cold.slice(0,5).map(x=>{const d=parse(x.date);return `${x.date===TODAY?'오늘':`${d.getMonth()+1}/${d.getDate()}(${DOW[d.getDay()]})`} 최저 ${Math.round(x.tmin)}°`;}).join(' · ')}),
+      h('div',{class:'wxcold-m',text:'동파방지 열선 작동 확인 · 노출 배관 보온 · 콘크리트 양생 보온'})));}
   const g=h('div',{class:'wxl'});
   for(const x of WX.data.days){const [t,ic]=WMO[x.code]||['-','·'],d=parse(x.date),w=d.getDay(),ws=wxWarn(x);
     const rain=x.rain==null?'':x.rain<0.1?'-':`${x.rain<10?Math.round(x.rain*10)/10:Math.round(x.rain)}mm`;
