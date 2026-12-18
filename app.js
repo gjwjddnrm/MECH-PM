@@ -1659,9 +1659,10 @@ async function wxFetch(force){const L=wxLoc();if(!L||WX.busy)return;const key=`$
       rain:wxNum(d.precipitation_sum?.[i]),wind:wxNum(d.wind_speed_10m_max?.[i]),snow:wxNum(d.snowfall_sum?.[i])})).filter(x=>x.date);
     const now=cur&&wxNum(cur.temperature_2m)!=null?{temp:wxNum(cur.temperature_2m),feels:wxNum(cur.apparent_temperature),code:wxNum(cur.weather_code),wind:wxNum(cur.wind_speed_10m),hum:wxNum(cur.relative_humidity_2m),time:typeof cur.time==='string'?cur.time:''}:null;
     WX.data={days,src,now,model:used};WX.key=key;WX.at=Date.now();
-    const up=days.filter(x=>x.date>=TODAY&&x.tmin!=null&&x.tmin<0);   // 오늘·이후 영하 예보 → 열선 점검 알림
-    if(up.length){const worst=up.reduce((a,x)=>x.tmin<a.tmin?x:a,up[0]),wd=parse(worst.date),hard=worst.tmin<=-12;
-      if(WX.coldKey!==key+'|'+worst.date){WX.coldKey=key+'|'+worst.date;setStatus(`❄️ ${hard?'한파':'영하'} 예보 — ${worst.date===TODAY?'오늘':`${wd.getMonth()+1}/${wd.getDate()}(${DOW[wd.getDay()]})`} 최저 ${Math.round(worst.tmin)}°. 동파방지 열선 점검하세요.`,13000);}}}
+    const tm=parse(TODAY);tm.setDate(tm.getDate()+1);const tmr=`${tm.getFullYear()}-${pad(tm.getMonth()+1)}-${pad(tm.getDate())}`;   // 다음날(내일)만
+    const td=days.find(x=>x.date===tmr);
+    if(td&&td.tmin!=null&&td.tmin<0){const hard=td.tmin<=-12;
+      if(WX.coldKey!==key+'|'+td.date){WX.coldKey=key+'|'+td.date;setStatus(`❄️ ${hard?'한파':'영하'} 예보 — 내일 ${tm.getMonth()+1}/${tm.getDate()}(${DOW[tm.getDay()]}) 최저 ${Math.round(td.tmin)}°. 동파방지 열선 점검하세요.`,13000);}}}
   catch(e){WX.err='날씨를 받지 못했어요. 인터넷 연결을 확인하고 ↻ 를 눌러 주세요.';}finally{WX.busy=false;}
   const c=$('wxCard');if(c)c.replaceWith(weatherCard());}
 function wxWarn(x){const o=[];if((x.rain??0)>=1)o.push(['우천','c-info','실외·도장·용접 작업 주의']);if((x.snow??0)>0)o.push(['눈','c-info','미끄럼·자재 보양']);
@@ -1691,12 +1692,13 @@ function weatherCard(){const L=wxLoc(),card=h('div',{class:'hcard wx',id:'wxCard
   if(nw&&nw.temp!=null){const [nt,nic]=WMO[nw.code]||['-','·'];
     card.append(h('div',{class:'wxnow'},h('span',{class:'wxnow-ic',text:nic}),h('span',{class:'wxnow-tp num',text:`${Math.round(nw.temp)}°`}),
       h('div',{class:'wxnow-d'},h('b',null,'지금 ',h('span',{class:'t',text:nt})),h('small',{text:[nw.feels!=null?`체감 ${Math.round(nw.feels)}°`:'',nw.hum!=null?`습도 ${Math.round(nw.hum)}%`:'',nw.wind!=null?`바람 ${Math.round(nw.wind)}m/s`:'',nw.time?nw.time.slice(11,16)+' 기준':''].filter(Boolean).join(' · ')}))));}
-  const cold=WX.data.days.filter(x=>x.date>=TODAY&&x.tmin!=null&&x.tmin<0);   // 오늘·이후 영하 예보일
-  if(cold.length){const hard=cold.some(x=>x.tmin<=-12);
+  const tm=parse(TODAY);tm.setDate(tm.getDate()+1);const tmr=`${tm.getFullYear()}-${pad(tm.getMonth()+1)}-${pad(tm.getDate())}`;   // 다음날(내일)만 간략히
+  const td=WX.data.days.find(x=>x.date===tmr);
+  if(td&&td.tmin!=null&&td.tmin<0){const hard=td.tmin<=-12;
     card.append(h('div',{class:'wxcold'+(hard?' hard':'')},
       h('b',{class:'wxcold-t',text:`❄️ ${hard?'한파':'영하'} 예보 · 열선 점검 필요`}),
-      h('div',{class:'wxcold-d',text:cold.slice(0,5).map(x=>{const d=parse(x.date);return `${x.date===TODAY?'오늘':`${d.getMonth()+1}/${d.getDate()}(${DOW[d.getDay()]})`} 최저 ${Math.round(x.tmin)}°`;}).join(' · ')}),
-      h('div',{class:'wxcold-m',text:'동파방지 열선 작동 확인 · 노출 배관 보온 · 콘크리트 양생 보온'})));}
+      h('div',{class:'wxcold-d',text:`내일 ${tm.getMonth()+1}/${tm.getDate()}(${DOW[tm.getDay()]}) 최저 ${Math.round(td.tmin)}°`}),
+      h('div',{class:'wxcold-m',text:'동파방지 열선 작동 확인 · 노출 배관 보온'})));}
   const g=h('div',{class:'wxl'});
   for(const x of WX.data.days){const [t,ic]=WMO[x.code]||['-','·'],d=parse(x.date),w=d.getDay(),ws=wxWarn(x);
     const rain=x.rain==null?'':x.rain<0.1?'-':`${x.rain<10?Math.round(x.rain*10)/10:Math.round(x.rain)}mm`;
