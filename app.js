@@ -1714,7 +1714,7 @@ function weatherCard(){const L=wxLoc(),card=h('div',{class:'hcard wx',id:'wxCard
     ...WXMODELS.map(([v,l])=>{const o=h('option',{value:v,text:l});if((WXMODELS.some(x=>x[0]===S.cfg.wxModel)?S.cfg.wxModel:'auto')===v)o.selected=true;return o;}));
   card.append(g,
     h('div',{class:'wxsrc'},h('span',{text:'예보 출처'}),msel,h('span',{class:'wxsrc-now',text:WX.data.src})),
-    h('p',{class:'mc-note',text:`${new Date(WX.at).toTimeString().slice(0,5)} 받음 · 숫자는 그날 최고/최저(빨강/파랑), 맨 위는 지금 기온 · 네이버·기상청과 다르면 출처를 바꿔 보세요`+(WX.err?' · 새로 받기 실패':'')}));
+    h('p',{class:'mc-note',text:`${new Date(WX.at).toTimeString().slice(0,5)} 받음 · 최고/최저(빨강/파랑) · 실제와 다르면 출처 변경`+(WX.err?' · 받기 실패':'')}));
   return card;}
 function tile(ic,label,color,onclick,extra){return h('button',{class:'tile',onclick},h('span',{class:'ti',style:`background:${color}`},icon(ic)),h('span',{class:'tl',text:label}),extra||null);}
 MODULES.push({
