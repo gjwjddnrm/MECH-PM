@@ -1810,7 +1810,12 @@ function renderChrome(){const m=cur();$('topTitle').textContent=m.title;$('topSu
 function renderWork(){const m=cur();const tabId=S.tab[m.id]||m.tabs[0].id;const tabs=$('tabs');tabs.replaceChildren();
   for(const t of m.tabs)tabs.append(h('button',{role:'tab','aria-selected':String(t.id===tabId),onclick:()=>openTab(t.id)},t.label));
   const pane=h('div',{class:'pane'});
-  if(Sec.mode()==='idb')pane.append(h('div',{class:'warnbox'},h('span',null,Sec.mobile()?'휴대폰에서는 이 기기 브라우저 안에 암호화해서 저장합니다. PC 폴더 자료와는 따로 관리되니 [보안 설정 → 암호화 백업]을 자주 만들어 두세요.':'브라우저 안에 암호화해서 저장 중입니다. PC 폴더에 저장하려면 PC의 엣지·크롬에서 여세요. 그 전까지는 [보안 설정 → 암호화 백업]을 자주 만들어 주세요.')));
+  if(Sec.mode()==='idb'){
+    if(S.persisted===false)   // 영구 저장이 아직 허용되지 않음 → 브라우저가 자료를 비울 수 있으니 강하게 안내
+      pane.append(h('div',{class:'warnbox bad'},h('b',null,'⚠ 이 브라우저가 저장 자료를 지울 수 있어요'),h('span',null,'껐다 켜도 자료가 남으려면: ① 삼성 인터넷 ',h('b',null,'비밀 모드(시크릿)로 열지 않기'),' ② 설정에서 ',h('b',null,'“닫을 때 탭/데이터 삭제” 끄기'),', “사이트 데이터 삭제” 안 하기 ③ 홈 화면에 이 사이트 ',h('b',null,'바로가기 추가'),' 후 그걸로 열기. 안전하게 [보안 설정 → 암호화 백업]으로 PC에도 보관하세요.')));
+    else
+      pane.append(h('div',{class:'warnbox'},h('span',null,'이 태블릿 안에 암호화해서 계속 저장됩니다(껐다 켜도 유지). PC로 옮기려면 [보안 설정 → 암호화 백업]으로 .mechbak 파일을 만들어 PC에서 [백업 가져오기] 하세요.')));
+  }
   (m.tabs.find(t=>t.id===tabId)||m.tabs[0]).render(pane);$('panes').replaceChildren(pane);}
 function renderPreviewOnly(){const box=$('preview');const kid=document.activeElement?.id,keep=kid==='pvP'&&kid;box.replaceChildren();cur().preview(box);fitPapers();if(keep&&$(keep)){const s=$(keep);s.focus();s.setSelectionRange(s.value.length,s.value.length);}}
 function refresh(){dayTick();const a=document.activeElement;const fid=a&&a.id&&$('panes').contains(a)?a.id:null;
@@ -1975,6 +1980,7 @@ async function afterFolder(){
   gate(await Sec.hasMeta()?'unlock':'setup');
 }
 async function enter(){
+  if(Sec.mode()==='idb'){try{S.persisted=await Sec.requestPersist();}catch(_){S.persisted=false;}}   // 설정·잠금해제 동작 직후 영구 저장 요청 (브라우저가 자료를 안 비우도록)
   try{await loadAll();await restoreDrafts();}catch(e){setStatus(e.message);}
   $('gate').hidden=true;refresh();
 }

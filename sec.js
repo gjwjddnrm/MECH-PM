@@ -128,7 +128,11 @@
   }
   /* 폴더 쓰기 권한을 못 받는 브라우저: 이 기기 브라우저 안에 같은 방식(AES-256)으로 암호화 저장 */
   async function useBrowser(){ if(KEY){ KEY = null; } await IDB.set("useIdb", true); dir = null; mode = "idb"; keep(); }
-  function keep(){ try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch(e){} }
+  /* 영구 저장 요청: 켜 두면 브라우저가 사용자 동의 없이 사이트 데이터(IndexedDB)를 비우지 않음.
+     사용자 동작(설정·잠금해제 버튼) 직후에 부르면 허용될 확률이 높다. 이미 영구면 다시 요청하지 않음. */
+  async function keep(){ try{ if(navigator.storage){ if(navigator.storage.persisted && await navigator.storage.persisted()) return true; if(navigator.storage.persist) return await navigator.storage.persist(); } }catch(e){} return false; }
+  async function persisted(){ try{ return !!(navigator.storage && navigator.storage.persisted && await navigator.storage.persisted()); }catch(e){} return false; }
+  async function storageState(){ var p = await persisted(); var est = null; try{ if(navigator.storage && navigator.storage.estimate) est = await navigator.storage.estimate(); }catch(e){} return { mode: mode, persistent: p, usage: est && est.usage || 0, quota: est && est.quota || 0 }; }
 
   /* ---------------- 잠금 정보 ---------------- */
   async function getMeta(){
@@ -404,6 +408,7 @@
     mode: function(){ return mode; }, folderName: function(){ return dir ? dir.name : ""; },
     isOpen: function(){ return !!KEY; },
     connect: connect, reconnect: reconnect, pickFolder: pickFolder, useBrowser: useBrowser, mobile: function(){ return MOBILE; },
+    requestPersist: keep, persisted: persisted, storageState: storageState,
     hasMeta: hasMeta, setup: setup, unlock: unlock, lock: lock, changePassword: changePassword,
     pwProblem: pwProblem, waitSeconds: waitSeconds, minLength: MIN_PW,
     readJSON: readJSON, writeJSON: writeJSON, readBlob: readBlob, writeBlob: writeBlob, remove: remove, list: list, takeLegacyFile: takeLegacyFile,
