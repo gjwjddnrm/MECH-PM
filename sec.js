@@ -22,13 +22,14 @@
   var te = new TextEncoder(), td = new TextDecoder();
   var subtle = window.crypto && window.crypto.subtle;
   var ua = navigator.userAgent || "";
-  /* 터치 전용(휴대폰·태블릿)은 폴더 쓰기 권한이 불안정 → 브라우저 내부(암호화) 저장.
+  /* 휴대폰·태블릿은 폴더 쓰기 권한이 불안정 → 브라우저 내부(암호화) 저장.
      태블릿이 '데스크톱 사이트' 모드로 UA에서 Android가 빠져도 잡도록 포인터·userAgentData도 함께 본다.
-     마우스/트랙패드가 있는 기기(any-pointer:fine)는 PC로 보고 폴더 모드를 유지. */
-  var COARSE_ONLY = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches;
+     판정 기준은 '주 입력이 터치'((pointer: coarse)) — S펜·트랙패드(any-pointer:fine)가 있어도 태블릿은 주 포인터가 coarse라 잡힌다.
+     마우스가 주 입력인 PC는 (pointer: fine)이라 폴더 모드를 그대로 유지. */
+  var TOUCH_PRIMARY = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
   var UAD_MOBILE = !!(navigator.userAgentData && navigator.userAgentData.mobile);
   var UAD_ANDROID = !!(navigator.userAgentData && typeof navigator.userAgentData.platform === "string" && /android/i.test(navigator.userAgentData.platform));
-  var MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(ua)) || UAD_MOBILE || UAD_ANDROID || COARSE_ONLY;
+  var MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(ua)) || UAD_MOBILE || UAD_ANDROID || TOUCH_PRIMARY;
   var hasFS = "showDirectoryPicker" in window && !MOBILE;   // 휴대폰·태블릿 브라우저는 폴더 쓰기 권한이 불안정 → 브라우저 내부(암호화) 저장
 
   var KEY = null;            // 메모리에만 있는 자료 키 (추출 불가)

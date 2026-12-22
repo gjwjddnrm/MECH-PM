@@ -1910,7 +1910,7 @@ function gate(kind,note){
   const pwInput=(id,ac)=>h('input',{type:'password',id,autocomplete:ac,required:true,maxLength:128});
   if(kind==='unsupported'){box.append(brand,h('h2',null,'이 브라우저에서는 열 수 없어요'),h('p',null,'암호화 기능을 쓸 수 없는 환경입니다. 엣지나 크롬 최신 버전에서 https 주소로 열어 주세요.'),foot);return;}
   if(kind==='folder'){
-    const touch=typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches&&!matchMedia('(any-pointer: fine)').matches;
+    const touch=typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches;
     const b=h('button',{class:touch?'sub':'primary'},'저장 폴더 선택 (PC)');
     const ib=h('button',{class:touch?'primary':'sub'},touch?'이 태블릿에 저장 (추천)':'이 기기 브라우저에 저장');
     ib.onclick=async()=>{if(!confirm('이 기기(태블릿) 안에 암호화해서 저장합니다.\n· 다른 기기(PC 폴더)와 자료가 자동으로 합쳐지지는 않습니다.\n· 브라우저 사이트 데이터를 지우면 함께 지워지니 [보안 설정 → 암호화 백업]을 자주 만들어 두세요.\n계속할까요?'))return;await Sec.useBrowser();afterFolder();};
