@@ -85,7 +85,7 @@ const dayEnts=r=>{const es=r?.entries||[];if(!es.some(e=>(e.name||'').trim()))re
 const absentEnts=r=>(r?.entries||[]).filter(e=>e.absent&&(e.name||'').trim());
 /* 저장된 명단 정리: 양식 칸 이름 줄 빼기 · 같은 이름은 한 줄로 (빈 칸은 뒤 줄 내용으로 채움). 이름 빈 줄은 그대로 */
 const cleanEnts=es=>{const out=[],by=new Map();for(const e of es||[]){const n=(e.name||'').replace(/\s/g,'');if(!n){out.push(e);continue;}if(isLabel(n))continue;
-    const k=by.get(n);if(k){for(const f of ['process','trade','work','company'])if((!k[f]||k[f]==='미분류')&&e[f]&&e[f]!=='미분류')k[f]=e[f];continue;}const c={...e};by.set(n,c);out.push(c);}return out;};
+    const k=by.get(n);if(k){for(const f of ['process','trade','work','company','note'])if((!k[f]||k[f]==='미분류')&&e[f]&&e[f]!=='미분류')k[f]=e[f];continue;}const c={...e};by.set(n,c);out.push(c);}return out;};
 const eCnt=e=>(e.name||'').trim()?1:(Number(e.count)||1);
 const reportCount=r=>dayEnts(r).reduce((s,e)=>s+(eCnt(e)),0);
 const reportGongsu=r=>dayEnts(r).reduce((s,e)=>s+(eCnt(e)),0);   // 공수는 모두 1공수
@@ -321,8 +321,11 @@ function draftCard(d,di){
       :mk('work','text',{placeholder:'현장관리'});
     const cntCell=ab?h('td',null,h('span',{class:'abc',text:'결근'})):mk('count','number',{step:'1',min:'1',style:'width:54px'});
     const absBtn=h('button',{class:'ghost','aria-label':ab?'결근 해제':'결근 처리',title:ab?'결근 해제 (다시 출력으로)':'결근 처리 (사유 적기)',onclick:()=>{e.absent=!ab;if(e.absent){e.count=0;}else{e.count=1;e.reason='';}chip.textContent=cnt();queueSave(d,0);refresh();}},ab?'↩':'🚫');
+    const hasNote=!!(e.note||'').trim();if(hasNote&&e._noteOpen===undefined)e._noteOpen=true;
+    const noteBtn=h('button',{class:'ghost'+(hasNote?' on':''),'aria-label':'특이사항',title:hasNote?('특이사항: '+e.note):'특이사항 적기',onclick:()=>{e._noteOpen=!e._noteOpen;refresh();}},'📝');
     tb.append(h('tr',{class:ab?'absent':''},h('td',{class:'n',text:ei+1}),mk('name','text',{placeholder:'(이름 없음)'}),proc,mk('trade'),workCell,cntCell,
-      h('td',{class:'rowbtns'},absBtn,h('button',{class:'ghost','aria-label':'이 줄 삭제',title:'이 줄 삭제',onclick:()=>{d.entries.splice(ei,1);queueSave(d,0);refresh();}},'✕'))));});
+      h('td',{class:'rowbtns'},noteBtn,absBtn,h('button',{class:'ghost','aria-label':'이 줄 삭제',title:'이 줄 삭제',onclick:()=>{d.entries.splice(ei,1);queueSave(d,0);refresh();}},'✕'))));
+    if(e._noteOpen)tb.append(h('tr',{class:'noterow'+(ab?' absent':'')},h('td',{class:'n'}),h('td',{colSpan:5},h('div',{class:'notewrap'},h('span',{class:'notelbl',text:'특이사항'}),h('input',{type:'text',class:'note',value:e.note||'',placeholder:'예: 조퇴(14시) · 안전교육 이수 · 반장 교체 · 민원 대응 · 지원 투입',id:`d${di}_${ei}_note`,oninput:ev=>{e.note=ev.target.value;ch();}}))),h('td')));});
   t.append(tb);
   const prev=Object.keys(S.reports).filter(k=>k<(d.date||TODAY)).sort().pop();
   return h('div',{class:'card'},h('h3',null,h('span',null,d.full?'작업일보 수정':d.saved?'작업일보 (자동 저장됨)':'새 작업일보'),chip),
@@ -336,7 +339,7 @@ function draftCard(d,di){
     d.preview&&d.preview.length?h('details',{class:'scanprev'},h('summary',{text:'원본 스캔 그림 전체 보기'}),...d.preview.map(u=>/^data:image\/jpeg;base64,/.test(u)?h('img',{src:u,alt:'스캔 원본'}):null)):null,
     h('div',{class:'scroll'},t),
     h('div',{class:'row2'},h('button',{onclick:()=>{const l=d.entries[d.entries.length-1]||{};d.entries.push({name:'',process:l.process||'',trade:'',gongsu:1,count:1});refresh();}},'+ 줄 추가'),
-      h('button',{disabled:!prev,title:prev?`${prev} 명단을 그대로 가져옵니다`:'',onclick:()=>{d.entries=(S.reports[prev].entries||[]).map(e=>{const {absent,reason,...r}=e;return {...r,count:Math.max(1,Math.round(Number(r.count)||1))};});queueSave(d,0);refresh();}},prev?`전날(${md(prev)}) 명단 불러오기`:'이전 기록 없음')),
+      h('button',{disabled:!prev,title:prev?`${prev} 명단을 그대로 가져옵니다`:'',onclick:()=>{d.entries=(S.reports[prev].entries||[]).map(e=>{const {absent,reason,note,_noteOpen,...r}=e;return {...r,count:Math.max(1,Math.round(Number(r.count)||1))};});queueSave(d,0);refresh();}},prev?`전날(${md(prev)}) 명단 불러오기`:'이전 기록 없음')),
     h('div',{class:'fa',style:'align-items:center'},ss,h('button',{class:'ghost',title:d.saved?'저장된 기록은 그대로 두고 이 목록에서만 뺍니다':'저장하지 않고 버립니다',onclick:async()=>{await flushSave(d);S.drafts.splice(S.drafts.indexOf(d),1);if(!S.drafts.length)S.tab.manpower='load';refresh();}},d.saved?'목록에서 빼기':'버리기')));
 }
 /* ---------- 자동 저장 ---------- */
@@ -350,8 +353,9 @@ function runSave(d){const p=(saveChains.get(d)||Promise.resolve()).then(async()=
 async function flushSave(d){if(saveTimers.has(d)){clearTimeout(saveTimers.get(d));saveTimers.delete(d);await runSave(d);}else await (saveChains.get(d)||Promise.resolve());}
 async function flushAllSaves(){for(const d of [...saveTimers.keys()])await flushSave(d);}
 const cleanEntries=d=>d.entries.filter(e=>(e.name||'').trim()||(e.process||'').trim()).map(e=>{const co=(d.company||'').trim()||(e.company||'').trim()||companyForProc(e.process);
-  if(e.absent&&(e.name||'').trim())return{name:(e.name||'').trim(),process:(e.process||'').trim()||procForCompany(co)||'미분류',company:co,trade:(e.trade||'').trim(),work:'',gongsu:0,count:0,absent:true,reason:(e.reason||'').trim().slice(0,60)};
-  return{name:(e.name||'').trim(),process:(e.process||'').trim()||procForCompany(co)||'미분류',company:co,trade:(e.trade||'').trim(),work:(e.work||'').trim().slice(0,60),gongsu:1,count:Math.max(1,Math.round(Number(e.count)||1))};});
+  const note=(e.note||'').trim().slice(0,80);
+  if(e.absent&&(e.name||'').trim())return{name:(e.name||'').trim(),process:(e.process||'').trim()||procForCompany(co)||'미분류',company:co,trade:(e.trade||'').trim(),work:'',gongsu:0,count:0,absent:true,reason:(e.reason||'').trim().slice(0,60),...(note?{note}:{})};
+  return{name:(e.name||'').trim(),process:(e.process||'').trim()||procForCompany(co)||'미분류',company:co,trade:(e.trade||'').trim(),work:(e.work||'').trim().slice(0,60),gongsu:1,count:Math.max(1,Math.round(Number(e.count)||1)),...(note?{note}:{})};});
 /* 작성 중인 한 날짜를 저장 기록에 반영. full(기록 수정) = 그 날짜 전체를 바꿈, 아니면 같은 업체(공정) 줄만 바꾸고 다른 업체 줄은 그대로 둠 */
 async function storeDraft(d){
   d._err='';if(!d.date||!isDate(d.date)||isNaN(parse(d.date)))return false;
@@ -390,8 +394,8 @@ async function saveAllDrafts(){await flushAllSaves();const list=S.drafts.filter(
   const left=S.drafts.filter(d=>!d.saved).length;setStatus(`${n}개 날짜를 저장했습니다.${left?` 날짜가 없는 ${left}건은 날짜를 넣으면 자동 저장됩니다.`:''}`,6000);}
 function exportCsv(){const ym=S.month,dates=monthDays(ym),keys=dates.filter(k=>S.reports[k]);const {people}=aggregate(keys);
   const esc=v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
-  const rows=[['일자','요일','성명','공정','직종','작업내용','구분','공수','인원']];
-  for(const k of keys)for(const e of dayEnts(S.reports[k]))rows.push([k,DOW[parse(k).getDay()],e.name,e.process,e.trade,e.work||'',GRP[grpOf(e)].label,1,e.count]);
+  const rows=[['일자','요일','성명','공정','직종','작업내용','구분','공수','인원','특이사항']];
+  for(const k of keys)for(const e of dayEnts(S.reports[k]))rows.push([k,DOW[parse(k).getDay()],e.name,e.process,e.trade,e.work||'',GRP[grpOf(e)].label,1,e.count,e.note||'']);
   rows.push([]);rows.push(['성명','출력일수','공수합계',...dates.map(k=>Number(k.slice(8)))]);
   for(const P of Object.values(people).sort((a,b)=>a.name.localeCompare(b.name,'ko')))rows.push([P.name,P.days,P.g,...dates.map(k=>P.byDay[k]?P.byDay[k].g:'')]);
   const abs=[];for(const k of keys)for(const e of absentEnts(S.reports[k]))abs.push([k,DOW[parse(k).getDay()],e.name,e.trade||'',e.reason||'']);
@@ -1010,6 +1014,7 @@ function summarySheets(box,ym,show){
   if(!show||show==='s3'){const p=h('div',{class:'paper'});p.append(docTitle('기계-3','인원 검색',`${base||ym}까지`));
     const E={};for(const [k,r] of Object.entries(S.reports)){if(k>mEnd)continue;for(const e of dayEnts(r)){const nm=(e.name||'').trim();if(nm)(E[nm]=E[nm]||[]).push([k,e]);}}
     const AB={};for(const [k,r] of Object.entries(S.reports)){if(k>mEnd)continue;for(const e of absentEnts(r)){const nm=(e.name||'').trim();if(nm)(AB[nm]=AB[nm]||[]).push([k,(e.reason||'').trim()]);}}
+    const NT={};for(const [k,r] of Object.entries(S.reports)){if(k>mEnd)continue;for(const e of (r.entries||[])){const nm=(e.name||'').trim(),nt=(e.note||'').trim();if(nm&&nt)(NT[nm]=NT[nm]||[]).push([k,nt]);}}
     const names=Object.keys(E).sort((a,b)=>a.localeCompare(b,'ko')),q=(S.pq||'').trim();
     p.append(h('div',{class:'psearch'},h('b',{text:'성명 ▶ '}),h('span',{class:'psname',text:q||'—'}),h('small',{text:' (왼쪽 [인원 검색] 탭에서 고르기)'})));
     const hit=q?(E[q]?[q]:names.filter(n=>n.includes(q))):[];
@@ -1018,8 +1023,9 @@ function summarySheets(box,ym,show){
     else{const nm=hit[0],L=E[nm].sort((a,b)=>a[0]<b[0]?-1:1),cnt=f=>{const o={};for(const [,e] of L){const v=f(e);if(v)o[v]=(o[v]||0)+1;}return topN(o,1)[0]||'-';};
       const byD={};for(const [k,e] of L){(byD[k]=byD[k]||new Set());const w=workOf(e);if(w)byD[k].add(w);}const ds=Object.keys(byD).sort();
       const abL=(AB[nm]||[]).sort((a,b)=>a[0]<b[0]?-1:1),abN=abL.length;
+      const ntL=(NT[nm]||[]).sort((a,b)=>a[0]<b[0]?-1:1),ntN=ntL.length,ntM={};ntL.forEach(([k,v])=>{ntM[k]=ntM[k]?ntM[k]+' · '+v:v;});
       const g=cnt(e=>catOf(e).endsWith('M')?'관리':(oneD()?'작업':'작업 ('+mLabel(catOf(e)==='EW'?'E':'M')+')'));
-      const t1=h('table',{class:'form sm pinfo'},h('tbody',null,...[['업체',cnt(e=>{const r=(e.company||'').trim();return !r||normCoName(r)===normCoName(mp.company)?mp.company||r:r;})],['직종',cnt(e=>e.trade)],['구분',g],['총누계 출역일수',fmt(ds.length)+'일'],['결근',abN?fmt(abN)+'일':'0일'],['첫 출역일',ds[0]],['최종 출역일',ds[ds.length-1]]].map(([a,b])=>h('tr',{class:a==='결근'&&abN?'abrow':''},h('th',{text:a}),h('td',{text:b||'-'})))));
+      const t1=h('table',{class:'form sm pinfo'},h('tbody',null,...[['업체',cnt(e=>{const r=(e.company||'').trim();return !r||normCoName(r)===normCoName(mp.company)?mp.company||r:r;})],['직종',cnt(e=>e.trade)],['구분',g],['총누계 출역일수',fmt(ds.length)+'일'],['결근',abN?fmt(abN)+'일':'0일'],['특이사항',ntN?fmt(ntN)+'건':'0건'],['첫 출역일',ds[0]],['최종 출역일',ds[ds.length-1]]].map(([a,b])=>h('tr',{class:(a==='결근'&&abN?'abrow':'')+(a==='특이사항'&&ntN?' ntrow':'')},h('th',{text:a}),h('td',{text:b||'-'})))));
       const mc={};for(const k of ds)mc[k.slice(0,7)]=(mc[k.slice(0,7)]||0)+1;const ms=[];for(let m=ds[0].slice(0,7);m<=ym&&ms.length<72;m=ymAdd(m,1))ms.push(m);
       // 위: 인적사항 + 월별 그래프 / 아래: 출역 현황표 (줄 = 월, 칸 = 1~31일, 일수 · 누계) — 기간이 길어져도 모양은 그대로
       // 표 줄: 공기(착공~준공) 전체 — 없으면 첫 출역 달부터 12개월 이상. 40개월 넘으면 조회월이 들어간 40개월. 앞으로의 달은 빈칸
@@ -1031,9 +1037,10 @@ function summarySheets(box,ym,show){
       const grid=h('table',{class:'s3g',style:`--rh:${rh}px`},h('thead',null,h('tr',null,h('th',{text:'월'}),...Array.from({length:31},(_,i)=>h('th',{text:String(i+1)})),h('th',{text:'일수'}),h('th',{text:'누계'}))),
         h('tbody',null,...MR.map(r=>{const [y,mo]=r.m.split('-').map(Number),n=new Date(y,mo,0).getDate();
           return h('tr',{class:r.m===ym?'cur':''},h('th',{text:`${r.m.slice(2,4)}.${r.m.slice(5)}`}),...Array.from({length:31},(_,i)=>{const d=i+1;if(d>n)return h('td',{class:'x'});const k=`${r.m}-${String(d).padStart(2,'0')}`,dw=new Date(y,mo-1,d).getDay(),on=byD[k];
-            const hn=holi(k),ab=!on&&abM[k]!=null;return h('td',{class:(on?'on':ab?'ab':'')+(dw===0||hn?' sun':dw===6?' sat':''),text:'일월화수목금토'[dw],title:[k,hn,on?[...on].join(' · '):'',ab?('결근'+(abM[k]?' · '+abM[k]:'')):''].filter(Boolean).join(' ')});}),h('td',{class:'num',text:r.fut?'':r.n?String(r.n):'-'}),h('td',{class:'num b',text:r.fut?'':String(r.c)}));})));
+            const hn=holi(k),ab=!on&&abM[k]!=null,nt=ntM[k]||'';const td=h('td',{class:(on?'on':ab?'ab':'')+(dw===0||hn?' sun':dw===6?' sat':'')+(nt?' nt':''),title:[k,hn,on?[...on].join(' · '):'',ab?('결근'+(abM[k]?' · '+abM[k]:'')):'',nt?('특이: '+nt):''].filter(Boolean).join(' ')},'일월화수목금토'[dw]);if(nt)td.append(h('i',{class:'ndot','aria-hidden':'true'}));return td;}),h('td',{class:'num',text:r.fut?'':r.n?String(r.n):'-'}),h('td',{class:'num b',text:r.fut?'':String(r.c)}));})));
       const absBox=abN?h('div',{class:'psabs'},h('div',{class:'psabs-h',text:`■ 결근 ${fmt(abN)}일`}),h('table',{class:'form sm'},h('thead',null,h('tr',null,h('th',{text:'일자'}),h('th',{text:'요일'}),h('th',{text:'사유'}))),h('tbody',null,...abL.slice(0,40).map(([k,rs])=>{const w=parse(k).getDay();return h('tr',null,h('td',{class:'num',text:k}),h('td',{class:'c'+(w===0||holi(k)?' sun':w===6?' sat':''),text:DOW[w]}),h('td',{text:rs||'사유 미기재'}));}),abL.length>40?h('tr',null,h('td',{colSpan:3,text:`외 ${fmt(abL.length-40)}일`})):null))):null;
-      p.append(h('div',{class:'s3grid'},h('div',null,t1,h('div',{class:'hint2',text:'■ 출역일 파란칸 · 결근일 빨간칸 · 토 파랑·일/공휴일 빨강 글자 · 칸에 마우스를 올리면 작업내용/사유'}),absBox),
+      const ntBox=ntN?h('div',{class:'psnote'},h('div',{class:'psnote-h',text:`■ 특이사항 ${fmt(ntN)}건`}),h('table',{class:'form sm'},h('thead',null,h('tr',null,h('th',{text:'일자'}),h('th',{text:'요일'}),h('th',{text:'특이사항'}))),h('tbody',null,...ntL.slice(0,40).map(([k,v])=>{const w=parse(k).getDay();return h('tr',null,h('td',{class:'num',text:k}),h('td',{class:'c'+(w===0||holi(k)?' sun':w===6?' sat':''),text:DOW[w]}),h('td',{text:v}));}),ntL.length>40?h('tr',null,h('td',{colSpan:3,text:`외 ${fmt(ntL.length-40)}건`})):null))):null;
+      p.append(h('div',{class:'s3grid'},h('div',null,t1,h('div',{class:'hint2',text:'■ 출역일 파란칸 · 결근일 빨간칸 · 노란 점은 특이사항 · 토 파랑·일/공휴일 빨강 글자 · 칸에 마우스를 올리면 작업내용/사유/특이사항'}),absBox,ntBox),
           h('div',null,h('div',{class:'m1h',text:'월별 출역일수 · 누계'}),monDaysSvg(CR,470,230),lgdP([['월 출역일수',SC.act],['누계 출역일수',SC.elec]]))),
         h('div',{class:'s3mon'},h('div',{class:'m1h',text:`출역 현황표 (${MR[0].m.replace('-','.')} ~ ${MR[MR.length-1].m.replace('-','.')}${GM[0]>a0?' · 앞 달은 누계에 포함':''})`}),grid));}
     box.append(h('div',{class:'paper-wrap'},p));}
