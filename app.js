@@ -1910,13 +1910,17 @@ function gate(kind,note){
   const pwInput=(id,ac)=>h('input',{type:'password',id,autocomplete:ac,required:true,maxLength:128});
   if(kind==='unsupported'){box.append(brand,h('h2',null,'이 브라우저에서는 열 수 없어요'),h('p',null,'암호화 기능을 쓸 수 없는 환경입니다. 엣지나 크롬 최신 버전에서 https 주소로 열어 주세요.'),foot);return;}
   if(kind==='folder'){
-    const b=h('button',{class:'primary'},'저장 폴더 선택');
-    const ib=h('button',{class:'sub'},'이 기기 브라우저에 저장');
-    ib.onclick=async()=>{if(!confirm('폴더 대신 이 기기의 브라우저 안에 암호화해서 저장합니다.\n· 다른 기기(PC 폴더)와 자료가 공유되지 않습니다.\n· 브라우저 사이트 데이터를 지우면 함께 지워지니 [보안 설정 → 암호화 백업]을 자주 만들어 주세요.\n계속할까요?'))return;await Sec.useBrowser();afterFolder();};
-    b.onclick=async()=>{try{await Sec.pickFolder();afterFolder();}catch(e){if(e.name!=='AbortError')msg.textContent='이 브라우저는 폴더에 쓰기 권한을 주지 않습니다. 다시 눌러도 안 되면 [이 기기 브라우저에 저장]을 누르세요.';}};
-    box.append(brand,h('h2',null,'저장 폴더를 선택하세요'),h('p',null,'작업일보·공정·이슈 기록과 원본 PDF가 고른 폴더 안에 암호화된 파일로 쌓입니다.'),
-      h('ol',null,h('li',null,'예: ',h('code',null,'D:\\기계공사관리'),' 처럼 빈 폴더를 하나 만들어 두세요.'),h('li',null,'아래 버튼으로 그 폴더를 고르고, 브라우저가 묻는 ',h('b',null,'파일 수정 허용'),'을 눌러 주세요.'),h('li',null,'다음 화면에서 비밀번호를 정합니다.')),
-      h('div',{class:'btns'},b,ib),msg,foot);return;}
+    const touch=typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches&&!matchMedia('(any-pointer: fine)').matches;
+    const b=h('button',{class:touch?'sub':'primary'},'저장 폴더 선택 (PC)');
+    const ib=h('button',{class:touch?'primary':'sub'},touch?'이 태블릿에 저장 (추천)':'이 기기 브라우저에 저장');
+    ib.onclick=async()=>{if(!confirm('이 기기(태블릿) 안에 암호화해서 저장합니다.\n· 다른 기기(PC 폴더)와 자료가 자동으로 합쳐지지는 않습니다.\n· 브라우저 사이트 데이터를 지우면 함께 지워지니 [보안 설정 → 암호화 백업]을 자주 만들어 두세요.\n계속할까요?'))return;await Sec.useBrowser();afterFolder();};
+    b.onclick=async()=>{try{await Sec.pickFolder();afterFolder();}catch(e){if(e.name!=='AbortError')msg.textContent='이 브라우저는 폴더에 쓰기 권한을 주지 않습니다. (태블릿·휴대폰은 폴더 저장이 안 됩니다) 위의 [이 태블릿에 저장]을 눌러 주세요.';}};
+    box.append(brand,h('h2',null,touch?'어디에 저장할까요?':'저장 폴더를 선택하세요'),
+      touch
+        ?h('p',null,'태블릿·휴대폰은 PC 폴더 저장이 안 되고, ',h('b',null,'이 기기 안에 암호화해서 저장'),'합니다. 아래 추천 버튼을 눌러 바로 시작하세요.')
+        :h('p',null,'작업일보·공정·이슈 기록과 원본 PDF가 고른 폴더 안에 암호화된 파일로 쌓입니다.'),
+      touch?null:h('ol',null,h('li',null,'예: ',h('code',null,'D:\\기계공사관리'),' 처럼 빈 폴더를 하나 만들어 두세요.'),h('li',null,'아래 버튼으로 그 폴더를 고르고, 브라우저가 묻는 ',h('b',null,'파일 수정 허용'),'을 눌러 주세요.'),h('li',null,'다음 화면에서 비밀번호를 정합니다.')),
+      h('div',{class:'btns'},touch?ib:b,touch?b:ib),msg,foot);return;}
   if(kind==='reconnect'){
     const b=h('button',{class:'primary'},'폴더 다시 연결'),o=h('button',{class:'sub'},'다른 폴더 선택');
     b.onclick=async()=>{try{if(await Sec.reconnect())afterFolder();else msg.textContent='허용해야 기록을 읽고 쓸 수 있습니다.';}catch(e){msg.textContent='연결하지 못했습니다. [다른 폴더 선택]으로 폴더를 다시 골라 주세요.';}};

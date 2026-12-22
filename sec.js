@@ -21,8 +21,15 @@
   var TAB_LOCK = "mech-pm-tab";
   var te = new TextEncoder(), td = new TextDecoder();
   var subtle = window.crypto && window.crypto.subtle;
-  var MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "") || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent || ""));
-  var hasFS = "showDirectoryPicker" in window && !MOBILE;   // 휴대폰 브라우저는 폴더 쓰기 권한이 불안정 → 브라우저 내부(암호화) 저장
+  var ua = navigator.userAgent || "";
+  /* 터치 전용(휴대폰·태블릿)은 폴더 쓰기 권한이 불안정 → 브라우저 내부(암호화) 저장.
+     태블릿이 '데스크톱 사이트' 모드로 UA에서 Android가 빠져도 잡도록 포인터·userAgentData도 함께 본다.
+     마우스/트랙패드가 있는 기기(any-pointer:fine)는 PC로 보고 폴더 모드를 유지. */
+  var COARSE_ONLY = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches;
+  var UAD_MOBILE = !!(navigator.userAgentData && navigator.userAgentData.mobile);
+  var UAD_ANDROID = !!(navigator.userAgentData && typeof navigator.userAgentData.platform === "string" && /android/i.test(navigator.userAgentData.platform));
+  var MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(ua)) || UAD_MOBILE || UAD_ANDROID || COARSE_ONLY;
+  var hasFS = "showDirectoryPicker" in window && !MOBILE;   // 휴대폰·태블릿 브라우저는 폴더 쓰기 권한이 불안정 → 브라우저 내부(암호화) 저장
 
   var KEY = null;            // 메모리에만 있는 자료 키 (추출 불가)
   var mode = "none";         // "fs" = 내 PC 폴더, "idb" = 브라우저 내부(폴더 기능이 없는 브라우저)
