@@ -1662,23 +1662,31 @@ const WXMODELS=[['auto','자동 (기상청 우선)'],['kma_seamless','기상청 
 const WXSRC={kma_seamless:'기상청(KMA) 예보',best_match:'종합 예보 (자동)',ecmwf_ifs025:'유럽 ECMWF 예보',jma_seamless:'일본 JMA 예보',icon_seamless:'독일 ICON 예보',gfs_seamless:'미국 GFS 예보'};
 const wxLoc=()=>{const w=S.cfg.wx;return w&&Number.isFinite(w.lat)&&Number.isFinite(w.lon)?w:null;};
 const wxNum=v=>{const n=Number(v);return v!=null&&Number.isFinite(n)?n:null;};
+function wxColdDay(days){if(!Array.isArray(days))return null;const t0=parse(TODAY);let best=null;   // 내일~모레 중 가장 추운(영하) 날 → 열선 경보용(표의 표시값과 동일)
+  for(const x of days){if(!x.date||x.tmin==null||x.tmin>=0)continue;const diff=Math.round((parse(x.date)-t0)/864e5);if(diff<1||diff>2)continue;if(!best||x.tmin<best.tmin)best=x;}return best;}
 async function wxFetch(force){const L=wxLoc();if(!L||WX.busy)return;const key=`${L.lat},${L.lon}`;if(!force&&WX.key===key&&Date.now()-WX.at<3600e3)return;WX.busy=true;WX.err='';
-  const q=m=>`https://api.open-meteo.com/v1/forecast?latitude=${L.lat}&longitude=${L.lon}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,snowfall_sum&timezone=Asia%2FSeoul&forecast_days=7&wind_speed_unit=ms&models=${m}`;
+  const q=m=>`https://api.open-meteo.com/v1/forecast?latitude=${L.lat}&longitude=${L.lon}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m&hourly=temperature_2m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,snowfall_sum&timezone=Asia%2FSeoul&forecast_days=7&wind_speed_unit=ms&models=${m}`;
   const pick=WXMODELS.some(x=>x[0]===S.cfg.wxModel)?S.cfg.wxModel:'auto';
   const chain=pick==='auto'?['kma_seamless','best_match']:[pick,'best_match'];
-  try{let d=null,cur=null,used='';
+  try{let d=null,cur=null,hr=null,used='';
     for(const m of chain){const r=await fetch(q(m),{credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',mode:'cors'});if(!r.ok)continue;const j=await r.json();const dd=j&&j.daily;
-      if(dd&&Array.isArray(dd.time)&&Array.isArray(dd.temperature_2m_max)&&dd.temperature_2m_max.some(v=>wxNum(v)!=null)){d=dd;cur=j.current||null;used=m;break;}}
+      if(dd&&Array.isArray(dd.time)&&Array.isArray(dd.temperature_2m_max)&&dd.temperature_2m_max.some(v=>wxNum(v)!=null)){d=dd;cur=j.current||null;hr=j.hourly||null;used=m;break;}}
     if(!d)throw new Error();
     const src=(WXSRC[used]||'종합 예보')+(pick!=='auto'&&used!==pick?' · 선택 모델 자료 없어 자동 전환':'');
-    const days=d.time.slice(0,7).map((t,i)=>({date:/^\d{4}-\d{2}-\d{2}$/.test(t)?t:'',code:wxNum(d.weather_code?.[i]),tmax:wxNum(d.temperature_2m_max?.[i]),tmin:wxNum(d.temperature_2m_min?.[i]),
-      rain:wxNum(d.precipitation_sum?.[i]),wind:wxNum(d.wind_speed_10m_max?.[i]),snow:wxNum(d.snowfall_sum?.[i])})).filter(x=>x.date);
+    // 기상청 동네예보식: 아침(0~8시) 최저 · 낮(9~18시) 최고 — 급강하하는 밤 기온이 다음날로 넘어가 휴대폰 예보와 날짜·숫자가 맞음
+    const H=(hr&&Array.isArray(hr.time)&&Array.isArray(hr.temperature_2m))?hr:null;
+    const hourStat=date=>{if(!H)return{mn:null,mx:null};let mn=null,mx=null;
+      for(let i=0;i<H.time.length;i++){const ts=H.time[i];if(typeof ts!=='string'||ts.slice(0,10)!==date)continue;const hh=+ts.slice(11,13),v=wxNum(H.temperature_2m[i]);if(v==null)continue;
+        if(hh<=8&&(mn==null||v<mn))mn=v;if(hh>=9&&hh<=18&&(mx==null||v>mx))mx=v;}
+      return{mn,mx};};
+    const days=d.time.slice(0,7).map((t,i)=>{const date=/^\d{4}-\d{2}-\d{2}$/.test(t)?t:'',hs=hourStat(date);
+      return{date,code:wxNum(d.weather_code?.[i]),tmax:hs.mx!=null?hs.mx:wxNum(d.temperature_2m_max?.[i]),tmin:hs.mn!=null?hs.mn:wxNum(d.temperature_2m_min?.[i]),
+        rain:wxNum(d.precipitation_sum?.[i]),wind:wxNum(d.wind_speed_10m_max?.[i]),snow:wxNum(d.snowfall_sum?.[i])};}).filter(x=>x.date);
     const now=cur&&wxNum(cur.temperature_2m)!=null?{temp:wxNum(cur.temperature_2m),feels:wxNum(cur.apparent_temperature),code:wxNum(cur.weather_code),wind:wxNum(cur.wind_speed_10m),hum:wxNum(cur.relative_humidity_2m),time:typeof cur.time==='string'?cur.time:''}:null;
     WX.data={days,src,now,model:used};WX.key=key;WX.at=Date.now();
-    const tm=parse(TODAY);tm.setDate(tm.getDate()+1);const tmr=`${tm.getFullYear()}-${pad(tm.getMonth()+1)}-${pad(tm.getDate())}`;   // 다음날(내일)만
-    const td=days.find(x=>x.date===tmr);
-    if(td&&td.tmin!=null&&td.tmin<0){const hard=td.tmin<=-12;
-      if(WX.coldKey!==key+'|'+td.date){WX.coldKey=key+'|'+td.date;setStatus(`❄️ ${hard?'한파':'영하'} 예보 — 내일 ${tm.getMonth()+1}/${tm.getDate()}(${DOW[tm.getDay()]}) 최저 ${Math.round(td.tmin)}°. 동파방지 열선 점검하세요.`,13000);}}}
+    const td=wxColdDay(days);
+    if(td){const hard=td.tmin<=-12,dd=parse(td.date),tmr=Math.round((dd-parse(TODAY))/864e5)===1;
+      if(WX.coldKey!==key+'|'+td.date){WX.coldKey=key+'|'+td.date;setStatus(`❄️ ${hard?'한파':'영하'} 예보 — ${tmr?'내일 ':''}${dd.getMonth()+1}/${dd.getDate()}(${DOW[dd.getDay()]}) 최저 ${Math.round(td.tmin)}°. 동파방지 열선 점검하세요.`,13000);}}}
   catch(e){WX.err='날씨를 받지 못했어요. 인터넷 연결을 확인하고 ↻ 를 눌러 주세요.';}finally{WX.busy=false;}
   const c=$('wxCard');if(c)c.replaceWith(weatherCard());}
 function wxWarn(x){const o=[];if((x.rain??0)>=1)o.push(['우천','c-info','실외·도장·용접 작업 주의']);if((x.snow??0)>0)o.push(['눈','c-info','미끄럼·자재 보양']);
@@ -1708,12 +1716,11 @@ function weatherCard(){const L=wxLoc(),card=h('div',{class:'hcard wx',id:'wxCard
   if(nw&&nw.temp!=null){const [nt,nic]=WMO[nw.code]||['-','·'];
     card.append(h('div',{class:'wxnow'},h('span',{class:'wxnow-ic',text:nic}),h('span',{class:'wxnow-tp num',text:`${Math.round(nw.temp)}°`}),
       h('div',{class:'wxnow-d'},h('b',null,'지금 ',h('span',{class:'t',text:nt})),h('small',{text:[nw.feels!=null?`체감 ${Math.round(nw.feels)}°`:'',nw.hum!=null?`습도 ${Math.round(nw.hum)}%`:'',nw.wind!=null?`바람 ${Math.round(nw.wind)}m/s`:'',nw.time?nw.time.slice(11,16)+' 기준':''].filter(Boolean).join(' · ')}))));}
-  const tm=parse(TODAY);tm.setDate(tm.getDate()+1);const tmr=`${tm.getFullYear()}-${pad(tm.getMonth()+1)}-${pad(tm.getDate())}`;   // 다음날(내일)만 간략히
-  const td=WX.data.days.find(x=>x.date===tmr);
-  if(td&&td.tmin!=null&&td.tmin<0){const hard=td.tmin<=-12;
+  const td=wxColdDay(WX.data.days);   // 내일~모레 중 가장 추운 날
+  if(td){const hard=td.tmin<=-12,dd=parse(td.date),tmr=Math.round((dd-parse(TODAY))/864e5)===1;
     card.append(h('div',{class:'wxcold'+(hard?' hard':'')},
       h('b',{class:'wxcold-t',text:`❄️ ${hard?'한파':'영하'} 예보 · 열선 점검 필요`}),
-      h('div',{class:'wxcold-d',text:`내일 ${tm.getMonth()+1}/${tm.getDate()}(${DOW[tm.getDay()]}) 최저 ${Math.round(td.tmin)}°`}),
+      h('div',{class:'wxcold-d',text:`${tmr?'내일 ':''}${dd.getMonth()+1}/${dd.getDate()}(${DOW[dd.getDay()]}) 최저 ${Math.round(td.tmin)}°`}),
       h('div',{class:'wxcold-m',text:'동파방지 열선 작동 확인 · 노출 배관 보온'})));}
   const g=h('div',{class:'wxl'});
   for(const x of WX.data.days){const [t,ic]=WMO[x.code]||['-','·'],d=parse(x.date),w=d.getDay(),ws=wxWarn(x);
@@ -1726,7 +1733,7 @@ function weatherCard(){const L=wxLoc(),card=h('div',{class:'hcard wx',id:'wxCard
     ...WXMODELS.map(([v,l])=>{const o=h('option',{value:v,text:l});if((WXMODELS.some(x=>x[0]===S.cfg.wxModel)?S.cfg.wxModel:'auto')===v)o.selected=true;return o;}));
   card.append(g,
     h('div',{class:'wxsrc'},h('span',{text:'예보 출처'}),msel,h('span',{class:'wxsrc-now',text:WX.data.src})),
-    h('p',{class:'mc-note',text:`${new Date(WX.at).toTimeString().slice(0,5)} 받음 · 최고/최저(빨강/파랑) · 실제와 다르면 출처 변경`+(WX.err?' · 받기 실패':'')}));
+    h('p',{class:'mc-note',text:`${new Date(WX.at).toTimeString().slice(0,5)} 받음 · 낮 최고/아침 최저(빨강/파랑) · 실제와 다르면 출처 변경`+(WX.err?' · 받기 실패':'')}));
   return card;}
 function tile(ic,label,color,onclick,extra){return h('button',{class:'tile',onclick},h('span',{class:'ti',style:`background:${color}`},icon(ic)),h('span',{class:'tl',text:label}),extra||null);}
 MODULES.push({
