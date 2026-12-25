@@ -470,12 +470,15 @@ function issueCard(r){const S=A.S,src='meet:'+r.id,mine=()=>S.issues.filter(i=>i
     h('div',{class:'hint',text:'회의 내용 중 챙겨야 할 줄을 체크하세요. 체크한 줄은 [이슈 · 특이사항]에 등록되어 홈의 미해결 이슈와 달력(마감 기한)에 나옵니다. 체크를 풀면 이슈에서 빠집니다.'}),
     h('datalist',{id:'mtCoL'},...cos.map(c=>h('option',{value:c}))));
   if(!lines.length){card.append(h('div',{class:'empty',text:'회의 내용을 적으면 줄마다 체크할 수 있어요.'}));return card;}
-  for(const t of lines){const it=mine().find(i=>i.text===t);
-    const co=h('input',{type:'text',list:'mtCoL',maxLength:40,value:it?.company||'',placeholder:'업체 (비우면 공통)','aria-label':'업체',onchange:()=>{if(it)A.updIssues(xs=>xs.map(x=>x.id===it.id?{...x,company:co.value.trim()}:x),'업체를 바꿨습니다.');}});
-    const due=h('input',{type:'date',value:it?.due||'','aria-label':'마감 기한',title:'마감 기한',onchange:()=>{if(it)A.updIssues(xs=>xs.map(x=>x.id===it.id?{...x,due:due.value||''}:x),'마감 기한을 바꿨습니다.');}});
-    const cb=h('input',{type:'checkbox',checked:!!it,disabled:!!it?.resolved,'aria-label':'이슈로 올리기',onchange:e=>{
-      if(e.target.checked)A.updIssues(xs=>[...xs,{id:uid(),company:co.value.trim(),text:t,level:'warn',date:isDate(r.date)?r.date:TODAY,due:due.value||'',resolved:false,resolvedAt:'',src}],'이슈로 올렸습니다.');
-      else if(it)A.updIssues(xs=>xs.filter(x=>x.id!==it.id),'이슈에서 뺐습니다.');}});
+  for(const t of lines){const it=mine().find(i=>i.text===t);const findIt=()=>mine().find(i=>i.text===t);   // 핸들러는 그때그때 새로 조회(낡은 it 참조로 날짜가 두 번씩 저장되던 문제 해결)
+    const newIssue=()=>({id:uid(),company:co.value.trim(),text:t,level:'warn',date:isDate(r.date)?r.date:TODAY,due:due.value||'',resolved:false,resolvedAt:'',src});
+    const co=h('input',{type:'text',list:'mtCoL',maxLength:40,value:it?.company||'',placeholder:'업체 (비우면 공통)','aria-label':'업체',onchange:()=>{const f=findIt();if(f)A.updIssues(xs=>xs.map(x=>x.id===f.id?{...x,company:co.value.trim()}:x),'업체를 바꿨습니다.');}});
+    const due=h('input',{type:'date',value:it?.due||'','aria-label':'마감 기한',title:'마감 기한',onchange:()=>{const f=findIt();
+      if(f)A.updIssues(xs=>xs.map(x=>x.id===f.id?{...x,due:due.value||''}:x),'마감 기한을 저장했습니다.');
+      else A.updIssues(xs=>[...xs,newIssue()],'할 일로 올리고 기한을 저장했습니다.');}});   // 날짜만 지정해도 한 번에 등록+저장
+    const cb=h('input',{type:'checkbox',checked:!!it,disabled:!!it?.resolved,'aria-label':'이슈로 올리기',onchange:e=>{const f=findIt();
+      if(e.target.checked){if(!f)A.updIssues(xs=>[...xs,newIssue()],'이슈로 올렸습니다.');}
+      else if(f)A.updIssues(xs=>xs.filter(x=>x.id!==f.id),'이슈에서 뺐습니다.');}});
     card.append(h('label',{class:'mtiss'+(it?' on':'')},cb,h('span',{class:'t',text:t}),co,it?.resolved?h('span',{class:'chip c-ok',text:'해결됨'}):due));}
   return card;}
 function peopleCard(r){
