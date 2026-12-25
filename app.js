@@ -1770,16 +1770,30 @@ MODULES.push({
       homeSummaryCard(),
       todo);
     // 오른쪽: 바로가기 · 날씨 (업무 메뉴는 왼쪽 메뉴와 겹쳐 뺌)
-    const lk=h('div',{class:'tiles'},...links().map(l=>{const t=tile(l.icon||'i-link',l.name,l.color||LINK_COLORS[0],()=>openLink(l),safeUrl(l.url)?null:h('em',{class:'need',text:'주소 입력'}));
-        t.title=safeUrl(l.url)||'눌러서 주소를 입력하세요';t.oncontextmenu=e=>{e.preventDefault();editLink(l);};return t;}),
-      tile('i-plus','추가','#9aa6c4',()=>editLink(null)));
+    const lk=h('div',{class:'tiles'});
+    const mkTile=l=>{const t=tile(l.icon||'i-link',l.name,l.color||LINK_COLORS[0],()=>openLink(l),safeUrl(l.url)?null:h('em',{class:'need',text:'주소 입력'}));
+        t.title=safeUrl(l.url)||'눌러서 주소를 입력하세요';t.oncontextmenu=e=>{e.preventDefault();editLink(l);};
+        t.draggable=true;t.dataset.lid=l.id;   // 마우스로 끌어 순서 변경
+        t.addEventListener('dragstart',e=>{t.classList.add('drag');try{e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',l.id);}catch(_){}});
+        t.addEventListener('dragend',()=>{t.classList.remove('drag');if(!lk._dropped)refresh();lk._dropped=false;});
+        return t;};
+    lk.append(...links().map(mkTile),tile('i-plus','추가','#9aa6c4',()=>editLink(null)));
+    lk.addEventListener('dragover',e=>{const dragEl=lk.querySelector('.tile.drag');if(!dragEl)return;e.preventDefault();try{e.dataTransfer.dropEffect='move';}catch(_){}
+      const els=[...lk.querySelectorAll('.tile[data-lid]')].filter(x=>x!==dragEl);let closest=null,cd=Infinity,before=true;
+      for(const el of els){const r=el.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,d=Math.hypot(e.clientX-cx,e.clientY-cy);
+        if(d<cd){cd=d;closest=el;before=(e.clientY<cy-r.height/4)||(Math.abs(e.clientY-cy)<=r.height/2&&e.clientX<cx);}}
+      if(closest){if(before)lk.insertBefore(dragEl,closest);else lk.insertBefore(dragEl,closest.nextSibling);}});
+    lk.addEventListener('drop',e=>{if(!lk.querySelector('.tile.drag'))return;e.preventDefault();lk._dropped=true;
+      const ids=[...lk.querySelectorAll('.tile[data-lid]')].map(t=>t.dataset.lid),cur=links(),map=new Map(cur.map(l=>[l.id,l]));
+      const no=ids.map(id=>map.get(id)).filter(Boolean);for(const l of cur)if(!no.includes(l))no.push(l);
+      if(no.map(l=>l.id).join()!==cur.map(l=>l.id).join())saveLinks(no,'바로가기 순서를 바꿨습니다.');else refresh();});
     const right=h('aside',{class:'hcol hright'},
       h('div',{class:'hcard'},h('div',{class:'hh'},h('h3',null,'바로가기'),h('button',{class:'ghost',onclick:()=>{S_HOME.edit=!S_HOME.edit;refresh();}},S_HOME.edit?'완료':'편집')),
         S_HOME.edit?h('ul',{class:'hlist edit'},...links().map((l,i,a)=>h('li',null,h('span',{class:'tx',text:l.name}),
           h('button',{class:'ghost','aria-label':'위로',disabled:i===0,onclick:()=>{const b=[...a];[b[i-1],b[i]]=[b[i],b[i-1]];saveLinks(b);}},'▲'),
           h('button',{class:'ghost','aria-label':'아래로',disabled:i===a.length-1,onclick:()=>{const b=[...a];[b[i+1],b[i]]=[b[i],b[i+1]];saveLinks(b);}},'▼'),
           h('button',{class:'ghost',onclick:()=>editLink(l)},'수정')))):lk,
-        h('p',{class:'mc-note',text:'버튼을 누르면 새 창으로 열립니다. 고치려면 [편집] 또는 버튼을 오른쪽 클릭하세요.'})),
+        h('p',{class:'mc-note',text:'버튼을 누르면 새 창으로 열립니다. 순서는 마우스로 끌어 옮기세요(태블릿은 [편집]의 ▲▼). 고치려면 [편집] 또는 오른쪽 클릭하세요.'})),
       weatherCard());
     box.append(left,center,right);
   }});
