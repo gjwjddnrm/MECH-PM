@@ -542,7 +542,7 @@ function linkPane(p){
     recv.append(imp,h('button',{onclick:()=>imp.click()},'전달 파일 직접 가져오기'));
     if(M.recv&&M.recv.peer)recv.append(h('div',{class:'sec-sec'},h('h4',null,'등록된 태블릿 (이 기기만 신뢰)'),
       h('div',{class:'hint'},'보낸 기기 확인 코드 ',h('b',{class:'num',text:kidShow(M.recv.peer.skid)}),` · ${(M.recv.peer.at||'').slice(0,10)} 등록. 태블릿 [PC 연결] 화면의 "이 태블릿 확인 코드"와 같아야 합니다. 다른 기기에서 온 회의록은 자동 거부됩니다.`),
-      (b=>{armed(b,'등록 기기 바꾸기','한 번 더 누르면 등록을 지웁니다 — 다음에 받는 태블릿이 새로 등록됩니다',async()=>{const r2={...M.recv};delete r2.peer;if(await save(()=>Sec.writeJSON(MP.recv,r2),'등록을 지웠습니다. 바꿀 태블릿에서 회의록을 한 번 보내면 그 기기가 새로 등록됩니다.')){M.recv=r2;refresh();}});return b;})(h('button',{class:'ghost danger'},'등록 기기 바꾸기'))));
+      (b=>{armed(b,'등록 기기 바꾸기','한 번 더 누르면 등록을 지웁니다 — 거부됐던 회의록을 바로 다시 받습니다',async()=>{const r2={...M.recv};delete r2.peer;if(await save(()=>Sec.writeJSON(MP.recv,r2),'등록을 지웠습니다. 드라이브에 남아 거부됐던 회의록을 다시 받는 중…')){M.recv=r2;M.inbox.bad.clear();refresh();scanInbox(true);}});return b;})(h('button',{class:'ghost danger'},'등록 기기 바꾸기'))));
     const re=h('button',{class:'ghost'},'받기 열쇠 새로 만들기');armed(re,'받기 열쇠 새로 만들기','한 번 더 누르면 새 열쇠 — 태블릿을 다시 연결해야 합니다',makeRecvKey);recv.append(re);}
   // 보내는 쪽 (태블릿)
   const send=h('div',{class:'card'},h('h3',null,'② 태블릿에서 보내기',h('span',{class:'chip '+(M.link?'c-ok':'c-mute'),text:M.link?'PC와 연결됨':'연결 안 됨'})));
