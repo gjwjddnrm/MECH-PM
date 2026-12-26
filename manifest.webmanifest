@@ -1,0 +1,19 @@
+{
+  "name": "기계공사 관리 플랫폼",
+  "short_name": "기계공사관리",
+  "description": "기계설비 현장 공정·인원·회의록 관리 (자료는 기기에 암호화 저장)",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#18223d",
+  "theme_color": "#18223d",
+  "lang": "ko",
+  "dir": "ltr",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

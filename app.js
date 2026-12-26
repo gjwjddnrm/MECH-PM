@@ -2018,4 +2018,6 @@ async function boot(){
 const API=Object.freeze({h,icon,$,pad,iso,parse,TODAY,DOW,uid,armed,setStatus,download,Sec,S,MODULES,EXT,save,refresh,openTab,cur,fitPapers,printDoc,loadScript,verifyFile,updIssues,companyNames});
 for(const reg of (window.MECH_PLUGINS||[]))try{reg(API);}catch(e){console.error('메뉴를 불러오지 못했습니다',e);}
 refresh();boot();
+/* 설치형 앱(PWA) · 현장 오프라인 대응 — 앱 껍데기만 캐시(사용자 자료는 건드리지 않음) */
+if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 })();
