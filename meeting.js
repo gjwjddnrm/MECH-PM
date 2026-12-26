@@ -105,7 +105,7 @@ const G={date:[77.3,95.1],place:[96.0,114.4],title:[115.3,133.7],valX:[95.2,566.
   body:[{top:289.2,bottom:752.0,n:24},{top:77.3,bottom:810.6,n:38}],bodyX:[95.2,566.6]};
 const FONT='"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo","Noto Sans KR","Noto Sans CJK KR",sans-serif';
 const BODY_PT=10,BODY_PAD=6,BODY_W=G.bodyX[1]-G.bodyX[0]-BODY_PAD*2;
-const INK='#111622',SIG_INK='#14246b';
+const INK='#111622',SIG_INK='#111111';
 let scratch=null;
 function measureCtx(){if(!scratch)scratch=document.createElement('canvas').getContext('2d');return scratch;}
 function wrapLines(text){const ctx=measureCtx();ctx.font=`${BODY_PT}px ${FONT}`;const W=BODY_W,fits=t=>ctx.measureText(t).width<=W,out=[];
@@ -217,7 +217,7 @@ function signDialog(r,idx){
   const size=()=>{const b=cv.getBoundingClientRect();cv.width=Math.round(b.width*dpr);cv.height=Math.round(b.height*dpr);ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=SIG_INK;};
   size();let strokes=0,last=null,lastW=0;
   const onRs=()=>{if(!strokes)size();};window.addEventListener('resize',onRs);dlg.addEventListener('close',()=>window.removeEventListener('resize',onRs));
-  const pt=e=>{const b=cv.getBoundingClientRect();return{x:(e.clientX-b.left)*dpr,y:(e.clientY-b.top)*dpr,w:(e.pointerType==='pen'&&e.pressure>0?0.55+e.pressure*0.9:1)*2.6*dpr};};
+  const pt=e=>{const b=cv.getBoundingClientRect();return{x:(e.clientX-b.left)*dpr,y:(e.clientY-b.top)*dpr,w:(e.pointerType==='pen'&&e.pressure>0?0.55+e.pressure*0.9:1)*4*dpr};};
   cv.onpointerdown=e=>{e.preventDefault();cv.setPointerCapture(e.pointerId);last=pt(e);lastW=last.w;strokes++;dlg.classList.add('inked');
     ctx.beginPath();ctx.fillStyle=SIG_INK;ctx.arc(last.x,last.y,last.w/2,0,Math.PI*2);ctx.fill();};
   cv.onpointermove=e=>{if(!last)return;e.preventDefault();const evs=e.getCoalescedEvents?e.getCoalescedEvents():[];
@@ -445,9 +445,16 @@ const MOD={
     {id:'sign',label:'현장 서명',render(p){const r=curRec();if(!r){needRec(p,'서명 받을 회의록 없음');return;}
       orgList();
       const list=h('div',{class:'signlist'});
-      r.people.forEach((x,i)=>list.append(h('button',{class:'signrow'+(x.sig?' done':''),onclick:()=>signDialog(r,i)},
-        h('span',{class:'who'},h('b',{text:x.name||'(이름 없음)'}),h('small',{text:[x.org,x.rank].filter(Boolean).join(' · ')})),
-        x.sig?h('img',{src:x.sig,alt:x.name+' 서명'}):h('span',{class:'go',text:'서명하기 ›'}))));
+      r.people.forEach((x,i)=>{
+        const row=h('button',{class:'signrow'+(x.sig?' done':''),onclick:()=>signDialog(r,i)},
+          h('span',{class:'who'},h('b',{text:x.name||'(이름 없음)'}),h('small',{text:[x.org,x.rank].filter(Boolean).join(' · ')})),
+          x.sig?h('img',{src:x.sig,alt:x.name+' 서명'}):h('span',{class:'go',text:'서명하기 ›'}));
+        if(x.sig){
+          const del=h('button',{class:'sigdel','aria-label':(x.name||'')+' 서명 지우기'},'지우기');
+          armed(del,'지우기','한 번 더 · 지움',()=>{x.sig='';x.sigAt='';touch(r);refresh();setStatus(`${x.name||''} 님 서명을 지웠습니다.`,3000);});
+          list.append(h('div',{class:'signitem'},row,del));
+        }else list.append(h('div',{class:'signitem'},row));
+      });
       p.append(h('div',{class:'card'},h('h3',null,h('span',null,`현장 서명 ( ${sigN(r)} / ${r.people.length} )`),h('span',{class:'chip c-info',text:r.title||whenText(r)})),
         h('div',{class:'hint',text:'태블릿을 참석자에게 건네 주세요. 이름을 누르면 서명 칸이 열립니다. 명단에 없는 분은 아래 [참석자 추가하고 서명]을 누르면 소속·성명을 직접 적고 서명합니다.'}),
         r.people.length?list:null,
