@@ -268,8 +268,9 @@ form.dlg h3{margin:0;font-size:17px}
 .fa{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 
 @media (max-width:1100px){.body{grid-template-columns:minmax(0,1fr)}.work{border-right:0;border-bottom:1px solid var(--line)}}
-/* 태블릿 (갤럭시탭 등: 세로·가로 모두) — 왼쪽 메뉴를 아이콘 줄로 접고, 입력과 미리보기를 위아래로 */
-@media (min-width:761px) and (max-width:1279px),(min-width:761px) and (max-width:1440px) and (pointer:coarse){
+/* 태블릿 세로(portrait)에서만 왼쪽 메뉴를 아이콘 줄로 접음. 가로(landscape)로 돌리면 PC와 같은 화면.
+   (좁은 데스크톱 창은 마우스=fine 조건으로 종전처럼 접음) */
+@media (min-width:761px) and (max-width:1279px) and (pointer:fine),(min-width:761px) and (max-width:1440px) and (pointer:coarse) and (orientation:portrait){
   .app{grid-template-columns:88px minmax(0,1fr)}
   .sb{padding:12px 6px;gap:10px}
   .brand{justify-content:center;padding:4px 0 12px}.brand>div:last-child{display:none}
