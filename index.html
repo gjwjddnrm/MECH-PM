@@ -467,6 +467,20 @@ tr.warn .cqbw>b{color:#c98a12} tr.bad .cqbw>b{color:var(--bad)} .chip.c-mute{bac
 @media (max-width:1400px){.home{grid-template-columns:250px minmax(0,1fr)}.hright{grid-column:1/-1;grid-template-columns:1fr 1fr}.tiles{grid-template-columns:repeat(4,1fr)}}
 @media (max-width:900px){.home{grid-template-columns:minmax(0,1fr);padding:14px 16px}.hiss{flex:none;min-height:0}.tdl{overflow:visible}.tdcols{grid-template-columns:minmax(0,1fr)}.tdc{padding:0}.tdc+.tdc{border-left:0;padding:0}.tdadd{grid-template-columns:1fr 1fr}.tdadd #tdTx{grid-column:1/-1;order:-1}.hright{grid-template-columns:1fr}.h2c{grid-template-columns:1fr}.tiles{grid-template-columns:repeat(3,1fr)}}
 @media (min-width:761px) and (max-width:900px){.hleft{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}.h2c{grid-template-columns:1fr 1fr}.hright{grid-template-columns:1fr 1fr}}
+/* 태블릿 가로: PC와 같은 3단 홈을 축소해 한 화면에 전체가 보이게 */
+@media (pointer:coarse) and (orientation:landscape) and (min-width:900px) and (max-width:1440px){
+  body.home-active .home{zoom:.62;grid-template-columns:270px minmax(0,1fr) 330px;grid-template-rows:minmax(0,1fr);gap:14px;padding:14px 16px}
+  body.home-active .hright{grid-column:auto;grid-template-columns:minmax(0,1fr)}
+  body.home-active .hright .tiles{grid-template-columns:repeat(2,1fr)}
+  body.home-active .top{padding-top:8px;padding-bottom:8px}
+  body.home-active{overflow:hidden}
+  body.home-active .app{height:100vh;height:100dvh;min-height:0;grid-template-rows:minmax(0,1fr)}
+  body.home-active .main{height:100%;overflow:hidden}
+  body.home-active .home{flex:1 1 0;min-height:0;overflow:hidden}
+  body.home-active .hiss{min-height:0}
+  body.home-active .top{flex:none}
+  body.home-active .hcol{overflow-y:auto}
+}
 
 .dropall{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:rgba(11,31,134,.12);outline:3px dashed var(--form-navy);outline-offset:-10px;pointer-events:none}
 .dropall span{background:var(--panel);color:var(--ink);padding:18px 28px;border-radius:12px;border:2px dashed var(--form-navy);font-size:17px;font-weight:700}
