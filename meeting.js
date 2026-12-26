@@ -184,7 +184,7 @@ async function savePdf(r,openIt){
   catch(e){console.error(e);setStatus('PDF를 만들지 못했습니다: '+(e.message||e.name));}}
 
 /* ---------------- 미리보기 ---------------- */
-let pvTimer=null,pvZoom=1,pvRO=null,fcT=0;
+let pvTimer=null,pvZoom=1,pvRO=null,fcT=0,pvApply=null,pvUser=false;
 function schedulePreview(){clearTimeout(pvTimer);pvTimer=setTimeout(drawPreview,250);}
 async function drawPreview(){
   const cvs=[...document.querySelectorAll('#preview canvas.mtpage')];if(!cvs.length)return;
@@ -194,10 +194,12 @@ async function drawPreview(){
   const imgs=await sigImgs(r);
   cvs.forEach((c,i)=>{const ctx=c.getContext('2d');ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);
     ctx.drawImage(bgs[pages[i].tpl],0,0,c.width,c.height);paintPage(ctx,pages[i],r,imgs,c.width/PAGE.w,i,pages.length);});}
-/* 작성 중인 본문 줄로 미리보기를 자동 이동(현재 줌 유지) */
+/* 작성 중인 본문 줄로 미리보기를 자동 확대·이동 */
+const FOCUS_ZOOM=1.7;
 function followCaret(){try{
   const ta=document.getElementById('mtBody'),view=document.querySelector('.mtpv-view');if(!ta||!view)return;
   const cvs=[...view.querySelectorAll('canvas.mtpage')];if(!cvs.length)return;
+  if(!pvUser&&pvZoom<1.2&&pvApply){pvZoom=FOCUS_ZOOM;pvApply();}   /* 작성 시작하면 그 부분을 자동 확대(손으로 조절했으면 그 배율 유지) */
   const caret=ta.selectionStart==null?ta.value.length:ta.selectionStart;
   const line=Math.max(0,wrapLines(ta.value.slice(0,caret)).length-1);
   const n0=G.body[0].n,n1=G.body[1].n;let page,ly;
@@ -205,8 +207,8 @@ function followCaret(){try{
   else{const b=G.body[1];page=1+Math.floor((line-n0)/n1);ly=b.top+(b.bottom-b.top)/b.n*(((line-n0)%n1)+0.5);}
   const cv=cvs[Math.min(page,cvs.length-1)],vr=view.getBoundingClientRect(),cr=cv.getBoundingClientRect();
   const y=(cr.top-vr.top)+view.scrollTop+(ly/PAGE.h)*cr.height;
-  const x=(cr.left-vr.left)+view.scrollLeft+(G.bodyX[0]/PAGE.w)*cr.width;
-  view.scrollTo({top:Math.max(0,y-view.clientHeight*0.4),left:Math.max(0,x-view.clientWidth*0.15),behavior:'smooth'});
+  const x=(cr.left-vr.left)+view.scrollLeft+((G.bodyX[0]+G.bodyX[1])/2/PAGE.w)*cr.width;
+  view.scrollTo({top:Math.max(0,y-view.clientHeight*0.45),left:Math.max(0,x-view.clientWidth/2),behavior:'smooth'});
 }catch(_){}}
 const followSoon=()=>{clearTimeout(fcT);fcT=setTimeout(followCaret,180);};
 
@@ -494,22 +496,33 @@ const MOD={
     /* 확대는 transform 으로 하되, 스크롤 영역을 그만큼 예약(sizer)해 좌우·상하 전부 스크롤되게 함 */
     const apply=()=>{const vw=view.clientWidth||1;scale.style.width=vw+'px';scale.style.transform='scale('+pvZoom+')';
       sizer.style.width=(vw*pvZoom)+'px';sizer.style.height=(scale.offsetHeight*pvZoom)+'px';zl.textContent=Math.round(pvZoom*100)+'%';};
-    const zoom=d=>{pvZoom=Math.min(2.5,Math.max(0.5,Math.round((pvZoom+d)*20)/20));apply();};
+    const zoom=d=>{pvUser=true;pvZoom=Math.min(2.5,Math.max(0.5,Math.round((pvZoom+d)*20)/20));apply();};
     box.append(h('div',{class:'pv-head'},h('div',{class:'l'},h('b',null,'미리보기'),r?` · 양식 그대로 PDF로 저장됩니다 · ${pages.length}쪽`:' · 빈 양식'),
       h('div',{class:'tools'},
         h('button',{class:'zbtn',type:'button','aria-label':'축소',onclick:()=>zoom(-0.1)},'−'),zl,
         h('button',{class:'zbtn',type:'button','aria-label':'확대',onclick:()=>zoom(0.1)},'＋'),
-        h('button',{class:'ghost',type:'button',onclick:()=>{pvZoom=1;apply();view.scrollTo({top:0,left:0});}},'맞춤'),
+        h('button',{class:'ghost',type:'button',onclick:()=>{pvUser=false;pvZoom=1;apply();view.scrollTo({top:0,left:0});}},'맞춤'),
         r?h('button',{type:'button',onclick:()=>savePdf(r,true)},'PDF로 열기'):null)),
       h('div',{id:'mtPvMsg',class:'p-note'}),view);
+    pvApply=apply;
     if(pvRO)pvRO.disconnect();pvRO=new ResizeObserver(()=>apply());pvRO.observe(view);
     apply();setTimeout(apply,0);setTimeout(apply,120);
-    /* 마우스·펜으로 끌어 위아래·좌우 이동 — 손가락은 기본 스크롤 사용 */
-    let drag=null;
-    view.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'||e.target.closest('button'))return;drag={x:e.clientX,y:e.clientY,l:view.scrollLeft,t:view.scrollTop};try{view.setPointerCapture(e.pointerId);}catch(_){}view.classList.add('grab');});
-    view.addEventListener('pointermove',e=>{if(!drag)return;view.scrollLeft=drag.l-(e.clientX-drag.x);view.scrollTop=drag.t-(e.clientY-drag.y);});
-    const endDrag=()=>{drag=null;view.classList.remove('grab');};
-    view.addEventListener('pointerup',endDrag);view.addEventListener('pointercancel',endDrag);
+    /* 손가락 두 개로 집어서 확대/축소(핀치), 한 손가락·마우스·펜으로 끌어 이동 */
+    const pts=new Map();let pan=null,pinch=null,vr0=null;const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+    view.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});try{view.setPointerCapture(e.pointerId);}catch(_){}
+      if(pts.size===1){pan={x:e.clientX,y:e.clientY,l:view.scrollLeft,t:view.scrollTop};view.classList.add('grab');}
+      else if(pts.size===2){pan=null;const q=[...pts.values()];vr0=view.getBoundingClientRect();pinch={d0:dist(q[0],q[1]),z0:pvZoom};}});
+    view.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+      if(pinch&&pts.size>=2){const q=[...pts.values()],d=dist(q[0],q[1]);if(pinch.d0>0){pvUser=true;
+        const lx=(q[0].x+q[1].x)/2-vr0.left,ly=(q[0].y+q[1].y)/2-vr0.top;
+        const fx=(view.scrollLeft+lx)/Math.max(1,view.scrollWidth),fy=(view.scrollTop+ly)/Math.max(1,view.scrollHeight);
+        pvZoom=Math.min(2.5,Math.max(0.5,Math.round(pinch.z0*d/pinch.d0*20)/20));apply();
+        view.scrollLeft=fx*view.scrollWidth-lx;view.scrollTop=fy*view.scrollHeight-ly;}e.preventDefault();return;}
+      if(pan){view.scrollLeft=pan.l-(e.clientX-pan.x);view.scrollTop=pan.t-(e.clientY-pan.y);e.preventDefault();}});
+    const up=e=>{pts.delete(e.pointerId);if(pts.size<2)pinch=null;
+      if(pts.size===1){const q=[...pts.values()][0];pan={x:q.x,y:q.y,l:view.scrollLeft,t:view.scrollTop};}
+      else if(pts.size===0){pan=null;view.classList.remove('grab');}};
+    view.addEventListener('pointerup',up);view.addEventListener('pointercancel',up);
     drawPreview().then(()=>{apply();});}
 };
 function lineInfo(r){const n=wrapLines(r.body).length,n0=G.body[0].n,n1=G.body[1].n;return `양식 ${n}줄`+(n>n0?` · ${1+Math.ceil((n-n0)/n1)}쪽`:' · 1쪽');}
