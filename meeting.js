@@ -184,7 +184,7 @@ async function savePdf(r,openIt){
   catch(e){console.error(e);setStatus('PDF를 만들지 못했습니다: '+(e.message||e.name));}}
 
 /* ---------------- 미리보기 ---------------- */
-let pvTimer=null;
+let pvTimer=null,pvZoom=1;
 function schedulePreview(){clearTimeout(pvTimer);pvTimer=setTimeout(drawPreview,250);}
 async function drawPreview(){
   const cvs=[...document.querySelectorAll('#preview canvas.mtpage')];if(!cvs.length)return;
@@ -428,12 +428,20 @@ const MOD={
     {id:'edit',label:'작성',render(p){const r=curRec();if(!r){needRec(p,'작성 중인 회의록 없음');return;}
       orgList();const lock=signed(r);
       const inp=(id,key,attrs)=>h('input',Object.assign({id,value:r[key],disabled:lock,oninput:e=>{r[key]=e.target.value;touch(r);}},attrs||{}));
+      /* 시간: 기기 로캘과 무관하게 24시(HH:MM)로 보이고 입력되는 칸 */
+      const timeInp=(id,key,isEnd)=>h('input',{id,type:'text',inputmode:'numeric',maxLength:5,placeholder:'--:--',value:r[key]||'',disabled:lock,autocomplete:'off',class:'tin',
+        oninput:e=>{const dg=e.target.value.replace(/\D/g,'').slice(0,4);const v=dg.length>2?dg.slice(0,2)+':'+dg.slice(2):dg;e.target.value=v;
+          const m=/^(\d{2}):(\d{2})$/.exec(v);
+          if(m&&+m[1]<24&&+m[2]<60){r[key]=v;if(isEnd)r.endManual=true;touch(r,isEnd?{keepEnd:true}:undefined);}
+          else if(v===''){r[key]='';if(isEnd)r.endManual=false;touch(r,isEnd?{keepEnd:true}:undefined);}},
+        onblur:e=>{const dg=e.target.value.replace(/\D/g,'');if(!dg){return;}const hh=String(Math.min(23,+dg.slice(0,2))).padStart(2,'0'),mm=String(Math.min(59,+(dg.slice(2,4)||'0'))).padStart(2,'0');const s=hh+':'+mm;e.target.value=s;r[key]=s;if(isEnd)r.endManual=true;touch(r,isEnd?{keepEnd:true}:undefined);}});
       const [lab,cls]=stateChip(r);
       const card=h('div',{class:'card'},h('h3',null,h('span',null,'회의 정보'),h('span',{class:'chip '+cls,text:lab})),
         lock?h('div',{class:'warnbox'},h('span',null,`서명이 ${sigN(r)}개 있어 내용이 잠겨 있어요. 서명 뒤에 내용이 바뀌지 않게 하기 위해서입니다.`),
           (b=>{armed(b,'내용 고치기 (서명 모두 지움)','한 번 더 누르면 서명을 모두 지우고 고칩니다',()=>{r.people.forEach(x=>{x.sig='';x.sigAt='';});touch(r);refresh();});return b;})(h('button',{class:'danger'},'내용 고치기 (서명 모두 지움)'))):null,
-        h('div',{class:'fr'},h('label',{class:'f'},'날짜',inp('mtDate','date',{type:'date',onchange:e=>{r.date=e.target.value||TODAY;touch(r);}})),
-          h('div',{class:'fr'},h('label',{class:'f'},'시작',inp('mtTime','time',{type:'time'})),h('label',{class:'f'},r.endManual?'끝 (직접 입력)':'끝 (저장 시각 자동)',inp('mtTimeEnd','timeEnd',{type:'time',oninput:e=>{r.timeEnd=e.target.value;r.endManual=!!e.target.value;touch(r,{keepEnd:true});}})))),
+        h('div',{class:'fr3'},h('label',{class:'f'},'날짜',inp('mtDate','date',{type:'date',onchange:e=>{r.date=e.target.value||TODAY;touch(r);}})),
+          h('label',{class:'f'},'시작',timeInp('mtTime','time',false)),
+          h('label',{class:'f'},'끝',timeInp('mtTimeEnd','timeEnd',true))),
         h('label',{class:'f'},'장소',inp('mtPlace','place',{maxLength:120,placeholder:DEFAULT_PLACE})),
         h('label',{class:'f'},'제목',inp('mtTitle','title',{maxLength:160,placeholder:'예: 기계설비 주간 공정회의'})),
         h('label',{class:'f'},'회의 내용',h('textarea',{id:'mtBody',value:r.body,disabled:lock,rows:14,maxLength:30000,placeholder:'1. 협의 사항\n 가. ...\n2. 조치 사항\n ...',
@@ -462,9 +470,26 @@ const MOD={
         h('button',{class:'block bigbtn',onclick:()=>sendRec(r)},M.link?'서명 끝 · PC로 보내기':'서명 끝 · PC로 보내기 (먼저 PC 연결)')));}},
     {id:'link',label:'PC 연결',render(p){linkPane(p);}}],
   preview(box){const r=curRec();const pages=layout(r||blank());
+    const scale=h('div',{class:'mtpv-scale'});
+    pages.forEach(()=>scale.append(h('div',{class:'paper-wrap'},h('div',{class:'paper mtpaper'},h('canvas',{class:'mtpage',width:1588,height:Math.round(1588*PAGE.h/PAGE.w)})))));
+    const view=h('div',{class:'mtpv-view'},scale);
+    const zl=h('span',{class:'pvz'});
+    const apply=()=>{scale.style.transform='scale('+pvZoom+')';zl.textContent=Math.round(pvZoom*100)+'%';};
+    const zoom=d=>{pvZoom=Math.min(2.5,Math.max(0.5,Math.round((pvZoom+d)*20)/20));apply();};
     box.append(h('div',{class:'pv-head'},h('div',{class:'l'},h('b',null,'미리보기'),r?` · 양식 그대로 PDF로 저장됩니다 · ${pages.length}쪽`:' · 빈 양식'),
-      h('div',{class:'tools'},r?h('button',{onclick:()=>savePdf(r,true)},'PDF로 열기'):null)),h('div',{id:'mtPvMsg',class:'p-note'}));
-    pages.forEach(()=>box.append(h('div',{class:'paper-wrap'},h('div',{class:'paper mtpaper'},h('canvas',{class:'mtpage',width:1588,height:Math.round(1588*PAGE.h/PAGE.w)})))));
+      h('div',{class:'tools'},
+        h('button',{class:'zbtn',type:'button','aria-label':'축소',onclick:()=>zoom(-0.1)},'−'),zl,
+        h('button',{class:'zbtn',type:'button','aria-label':'확대',onclick:()=>zoom(0.1)},'＋'),
+        h('button',{class:'ghost',type:'button',onclick:()=>{pvZoom=1;apply();view.scrollTo({top:0,left:0});}},'맞춤'),
+        r?h('button',{type:'button',onclick:()=>savePdf(r,true)},'PDF로 열기'):null)),
+      h('div',{id:'mtPvMsg',class:'p-note'}),view);
+    apply();
+    /* 마우스·펜으로 끌어 위아래(좌우) 이동 — 손가락은 기본 스크롤 사용 */
+    let drag=null;
+    view.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'||e.target.closest('button'))return;drag={x:e.clientX,y:e.clientY,l:view.scrollLeft,t:view.scrollTop};try{view.setPointerCapture(e.pointerId);}catch(_){}view.classList.add('grab');});
+    view.addEventListener('pointermove',e=>{if(!drag)return;view.scrollLeft=drag.l-(e.clientX-drag.x);view.scrollTop=drag.t-(e.clientY-drag.y);});
+    const endDrag=()=>{drag=null;view.classList.remove('grab');};
+    view.addEventListener('pointerup',endDrag);view.addEventListener('pointercancel',endDrag);
     drawPreview();}
 };
 function lineInfo(r){const n=wrapLines(r.body).length,n0=G.body[0].n,n1=G.body[1].n;return `양식 ${n}줄`+(n>n0?` · ${1+Math.ceil((n-n0)/n1)}쪽`:' · 1쪽');}
