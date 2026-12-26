@@ -137,6 +137,8 @@ table.edit td.n{width:26px;text-align:center;color:var(--muted);font-size:11px}
 .scroll{overflow-x:auto}
 
 .preview{min-width:0;padding:16px 20px 40px;display:grid;gap:14px;align-content:start}
+/* 회의록 미리보기는 화면에 고정 — 작성칸을 아래로 내려도 같이 보며 비교 */
+.preview:has(.mtpv-view){position:sticky;top:0;align-self:start;max-height:100dvh;overflow:hidden;padding-bottom:16px}
 .pv-head{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;width:100%;margin:0 auto}
 .pv-head .l{font-size:13px;color:var(--muted)}
 .pv-head .l b{color:var(--ink)}
@@ -270,7 +272,7 @@ form.dlg h3{margin:0;font-size:17px}
 .fa{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 
 /* 본문(작업|미리보기) 1단 접기: 좁은 데스크톱 창(마우스 ≤1279) · 태블릿 세로 · 좁은 가로(폰 가로 <950). 태블릿 가로(≥950)는 2단 유지 */
-@media (max-width:1279px) and (pointer:fine),(pointer:coarse) and (orientation:portrait),(pointer:coarse) and (orientation:landscape) and (max-width:949px){.body{grid-template-columns:minmax(0,1fr)}.work{border-right:0;border-bottom:1px solid var(--line)}}
+@media (max-width:1279px) and (pointer:fine),(pointer:coarse) and (orientation:portrait),(pointer:coarse) and (orientation:landscape) and (max-width:949px){.body{grid-template-columns:minmax(0,1fr)}.work{border-right:0;border-bottom:1px solid var(--line)}.preview:has(.mtpv-view){position:static;max-height:none;overflow:visible}}
 /* 왼쪽 메뉴를 아이콘 줄로 최소화: 좁은 데스크톱(마우스 761–1279) · 태블릿/폰 가로·세로 모두(터치 761–1440).
    → 가로에서도 사이드바는 최소화해 작성칸·미리보기 공간을 넓게 확보 */
 @media (min-width:761px) and (max-width:1279px) and (pointer:fine),(min-width:761px) and (max-width:1440px) and (pointer:coarse){
