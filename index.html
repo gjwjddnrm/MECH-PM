@@ -139,6 +139,7 @@ table.edit td.n{width:26px;text-align:center;color:var(--muted);font-size:11px}
 .preview{min-width:0;padding:16px 20px 40px;display:grid;gap:14px;align-content:start}
 /* 회의록 미리보기는 화면에 고정 — 작성칸을 아래로 내려도 같이 보며 비교 */
 .preview:has(.mtpv-view){position:sticky;top:0;align-self:start;max-height:100dvh;overflow:hidden;padding-bottom:16px}
+.preview:has(.dnsheet){position:sticky;top:0;align-self:start;max-height:100dvh;overflow:auto;padding-bottom:16px}
 .pv-head{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;width:100%;margin:0 auto}
 .pv-head .l{font-size:13px;color:var(--muted)}
 .pv-head .l b{color:var(--ink)}
@@ -272,7 +273,7 @@ form.dlg h3{margin:0;font-size:17px}
 .fa{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 
 /* 본문(작업|미리보기) 1단 접기: 좁은 데스크톱 창(마우스 ≤1279) · 태블릿 세로 · 좁은 가로(폰 가로 <950). 태블릿 가로(≥950)는 2단 유지 */
-@media (max-width:1279px) and (pointer:fine),(pointer:coarse) and (orientation:portrait),(pointer:coarse) and (orientation:landscape) and (max-width:949px){.body{grid-template-columns:minmax(0,1fr)}.work{border-right:0;border-bottom:1px solid var(--line)}.preview:has(.mtpv-view){position:static;max-height:none;overflow:visible}}
+@media (max-width:1279px) and (pointer:fine),(pointer:coarse) and (orientation:portrait),(pointer:coarse) and (orientation:landscape) and (max-width:949px){.body{grid-template-columns:minmax(0,1fr)}.work{border-right:0;border-bottom:1px solid var(--line)}.preview:has(.mtpv-view){position:static;max-height:none;overflow:visible}.preview:has(.dnsheet){position:static;max-height:none;overflow:visible}}
 /* 왼쪽 메뉴를 아이콘 줄로 최소화: 좁은 데스크톱(마우스 761–1279) · 태블릿/폰 가로·세로 모두(터치 761–1440).
    → 가로에서도 사이드바는 최소화해 작성칸·미리보기 공간을 넓게 확보 */
 @media (min-width:761px) and (max-width:1279px) and (pointer:fine),(min-width:761px) and (max-width:1440px) and (pointer:coarse){
@@ -491,6 +492,11 @@ tr.warn .cqbw>b{color:#c98a12} tr.bad .cqbw>b{color:var(--bad)} .chip.c-mute{bac
 .mtpv-view{width:100%;max-height:calc(100dvh - 56px);overflow:auto;overscroll-behavior:contain;touch-action:none;cursor:grab}
 .mtpv-view.grab{cursor:grabbing}
 .mtpv-sizer{position:relative;margin:0 auto}
+.dnsheet{background:#fff;color:#151a26;max-width:794px;width:100%;margin:0 auto;padding:24px 28px;border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,.12);overflow-wrap:anywhere}
+.dnsheet h2{margin:0;text-align:center}.dnsheet .dndate{text-align:center;color:#5d6678;margin-bottom:10px}
+.dnsheet h4{margin:16px 0 6px;border-bottom:2px solid #18223d;padding-bottom:3px}.dnsheet p{margin:0;white-space:pre-wrap}.dnsheet .dnprev{color:#5d6678}
+.dnrow{display:grid;grid-template-columns:110px minmax(0,1fr);gap:10px;padding:6px 0;border-bottom:1px solid #dde1e8}
+.dnitem{display:grid;gap:6px;margin:8px 0}.dnhead{display:flex;gap:6px}.dnhead input{flex:1;min-width:0}.dnhead button{flex:none;white-space:nowrap}
 .mtpv-scale{transform-origin:top left;display:grid;gap:14px;justify-items:center}
 .pv-head .zbtn{min-width:40px;font-size:18px;line-height:1;padding:7px 10px;font-weight:700}
 .pv-head .pvz{font-size:13px;color:var(--muted);min-width:46px;text-align:center}
@@ -670,7 +676,7 @@ table.s3g{width:100%;border-collapse:collapse;table-layout:fixed;font-size:9.5px
 <script src="lib/pdf.min.js?v=5b5799e6f8" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous"></script>
 <script src="lib/pdf.worker.min.js?v=feabdf3097" integrity="sha384-SnzOobpRMLXZ52iJvZm/C0fYw0OQemTXzTjIsdsfMcrCtCEe9qgzxTd3RSklO5x2" crossorigin="anonymous"></script>
 <script src="sec.js?v=87eecd4e01" integrity="sha384-u89j7xctCqbksIRNODH77W1RWE4Y+8Ppju6zUannrr4gEefV0JaawrMwIPrki9zT" crossorigin="anonymous"></script>
-<script src="meeting.js?v=a2fe5e702a" integrity="sha384-/kuB8308Oh3AazfO74VUa/x/GcdJlXtOlaql0OsqaEvi1KaSu4L6WnRBUonmnANQ" crossorigin="anonymous"></script>
+<script src="meeting.js?v=e52add9924" integrity="sha384-FeXSNtgjE+h/rmPKb5mpg07tcGmItBIhDg4uixNUifnUfUH7kJ1IE6sYJXLtnsT3" crossorigin="anonymous"></script>
 <script src="app.js?v=fb865be026" integrity="sha384-6+kIHeLdK1hqzWatlJ47xSVReG112ADB/VDEOsNQN5hN0pJYQdcGukXKrkoTzLa9" crossorigin="anonymous"></script>
 </body>
 </html>

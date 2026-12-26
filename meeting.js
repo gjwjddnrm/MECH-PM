@@ -413,11 +413,70 @@ function needRec(p,what){p.append(h('div',{class:'card'},h('h3',null,what),h('di
 function openRec(r,tab){M.cur=r.id;if(r.unread){r.unread=false;queue(r,0);}openTab(tab||'edit');}
 function lastPeople(r){const prev=sorted().find(x=>x.id!==r.id&&x.people.length);return prev?prev.people:[];}
 
+/* ---------------- 일일안전회의 : 날짜마다 한 건, 서명 없음 ----------------
+   회의록/일일/2026/2026-12-26.enc   업체별 전달사항 + 다음날 작업사항 */
+const DN={list:{},day:'',timers:new Map()};
+const dnDir='회의록/일일',dnPath=d=>`${dnDir}/${d.slice(0,4)}/${d}`;
+function dnClean(n){n=n&&typeof n==='object'?n:{};
+  return{date:isDate(n.date)?n.date:TODAY,next:str(n.next,10000).replace(/\r\n?/g,'\n'),
+    items:(Array.isArray(n.items)?n.items:[]).slice(0,40).map(i=>({org:str(i?.org,40),text:str(i?.text,4000).replace(/\r\n?/g,'\n')})),updated:str(n.updated,30)};}
+const dnEmpty=n=>!n.next.trim()&&!n.items.some(i=>i.text.trim());
+const dnDates=()=>Object.keys(DN.list).filter(d=>!dnEmpty(DN.list[d])).sort().reverse();
+const dnPrev=d=>dnDates().find(x=>x<d);
+const dnLabel=d=>{const x=parse(d);return `${x.getMonth()+1}월 ${x.getDate()}일 (${DOW[x.getDay()]})`;};
+/* 그날 기록이 아직 없으면 직전 기록의 업체 이름만 가져와 빈 칸을 만듦 (저장은 내용을 적을 때) */
+function dnCur(){const d=DN.day||(DN.day=iso(new Date()));
+  if(!DN.list[d]){const prev=DN.list[dnPrev(d)];const orgs=prev?prev.items.map(i=>i.org).filter(Boolean):[];
+    DN.list[d]=dnClean({date:d,items:(orgs.length?orgs:['']).map(org=>({org,text:''}))});}
+  return DN.list[d];}
+/* 날짜 이동: 손대지 않은 빈 칸은 버려서, 돌아왔을 때 직전 업체 이름으로 다시 만듦 */
+async function dnGo(d){await dnFlush();for(const [k,n] of Object.entries(DN.list))if(!n._saved&&!n._touched)delete DN.list[k];DN.day=d;refresh();}
+function dnTouch(n){n._touched=true;n.updated=nowIso();clearTimeout(DN.timers.get(n.date));DN.timers.set(n.date,setTimeout(()=>dnPersist(n.date),600));
+  const st=$('dnSave');if(st){st.textContent='저장 중…';st.className='savestate';}
+  const sh=$('dnSheet');if(sh)sh.replaceWith(dnSheet(n));}
+async function dnPersist(d){DN.timers.delete(d);const n=DN.list[d];if(!n)return;
+  const ok=await save(async()=>{if(dnEmpty(n)){if(n._saved){await Sec.remove(dnPath(d));n._saved=false;}}else{await Sec.writeJSON(dnPath(d),strip(n));n._saved=true;}});
+  const st=$('dnSave');if(st){st.textContent=ok?(n._saved?'자동 저장됨':''):'저장 실패';st.className='savestate '+(ok?'ok':'bad');}}
+async function dnFlush(){for(const [d,t] of [...DN.timers]){clearTimeout(t);await dnPersist(d);}}
+EXT.onBeforeLock.push(dnFlush);
+async function dnLoad(){DN.list={};DN.day='';
+  for(const p of await Sec.list(dnDir)){const raw=await Sec.readJSON(p);if(!raw)continue;const n=dnClean(raw);n._saved=true;DN.list[n.date]=n;}}
+EXT.onLoad.push(dnLoad);
+EXT.backup.push(async()=>{await dnFlush();return{safetyNotes:dnDates().map(d=>strip(DN.list[d]))};});
+EXT.restore.push(async b=>{if(!Array.isArray(b.safetyNotes))return;   // 예전 백업에는 없으므로 그대로 둠
+  const keep=new Set();for(const raw of b.safetyNotes){const n=dnClean(raw);keep.add(n.date);await Sec.writeJSON(dnPath(n.date),n);}
+  for(const [d,n] of Object.entries(DN.list))if(!keep.has(d)&&n._saved)await Sec.remove(dnPath(d));});
+function dnSheet(n){const prev=DN.list[dnPrev(n.date)],rows=n.items.filter(i=>i.text.trim());
+  return h('div',{class:'dnsheet',id:'dnSheet'},h('h2',{text:'일일안전회의'}),h('div',{class:'dndate',text:`${n.date.slice(0,4)}년 ${dnLabel(n.date)}`}),
+    prev&&prev.next.trim()?[h('h4',{text:`${dnLabel(prev.date)}에 적은 다음날 작업사항`}),h('p',{class:'dnprev',text:prev.next})]:null,
+    h('h4',{text:'업체별 전달사항'}),rows.length?rows.map(i=>h('div',{class:'dnrow'},h('b',{text:i.org||'공통'}),h('p',{text:i.text}))):h('p',{class:'dnprev',text:'(아직 없음)'}),
+    h('h4',{text:'다음날 작업사항'}),h('p',{text:n.next.trim()?n.next:'(아직 없음)'}));}
+function dnRender(p){const n=dnCur();
+  orgList();const dl=$('mtOrgList');
+  for(const o of new Set([...(A.companyNames?.()||[]),...Object.values(DN.list).flatMap(x=>x.items.map(i=>i.org))].filter(Boolean)))
+    if(![...dl.options].some(x=>x.value===o))dl.append(h('option',{value:o}));
+  const card=h('div',{class:'card'},h('h3',null,'일일안전회의'),
+    h('label',{class:'f'},'날짜',h('input',{type:'date',id:'dnDate',value:n.date,onchange:e=>dnGo(isDate(e.target.value)?e.target.value:iso(new Date()))})),
+    h('h4',{text:'업체별 전달사항'}),
+    n.items.map((it,i)=>h('div',{class:'dnitem'},
+      h('div',{class:'dnhead'},h('input',{id:'dnOrg'+i,value:it.org,maxLength:40,list:'mtOrgList',placeholder:'업체 (비우면 공통)','aria-label':'업체',oninput:e=>{it.org=e.target.value;dnTouch(n);}}),
+        (b=>{armed(b,'빼기','한 번 더',()=>{n.items.splice(i,1);dnTouch(n);refresh();});return b;})(h('button',{class:'ghost danger'},'빼기'))),
+      h('textarea',{id:'dnTx'+i,rows:3,maxLength:4000,value:it.text,placeholder:'전달사항','aria-label':'전달사항',oninput:e=>{it.text=e.target.value;dnTouch(n);}}))),
+    h('button',{class:'block',disabled:n.items.length>=40,onclick:()=>{n._touched=true;n.items.push({org:'',text:''});refresh();$('dnOrg'+(n.items.length-1))?.focus();}},'＋ 업체 추가'),
+    h('label',{class:'f'},'다음날 작업사항',h('textarea',{id:'dnNext',rows:6,maxLength:10000,value:n.next,placeholder:'1. ...\n2. ...',oninput:e=>{n.next=e.target.value;dnTouch(n);}})),
+    h('span',{class:'savestate',id:'dnSave',text:n._saved?'자동 저장됨':''}));
+  const days=dnDates();
+  const hist=h('ul',{class:'recs'},days.slice(0,60).map(d=>{const x=DN.list[d];
+    return h('li',{class:d===n.date?'on':''},h('div',{class:'m',onclick:()=>dnGo(d)},h('b',{text:`${d.slice(0,4)}. ${dnLabel(d)}`}),
+      h('span',{text:(x.items.filter(i=>i.text.trim()).map(i=>`${i.org||'공통'}: ${i.text}`).join(' · ')||x.next).replace(/\n/g,' ').slice(0,80)})));}));
+  p.append(card,h('div',{class:'card'},h('h3',null,`지난 기록 ( ${days.length} 일 )`),days.length?hist:h('div',{class:'empty',text:'내용을 적으면 날짜별로 여기에 쌓입니다.'})));}
+const dnTab=()=>A.S.tab.meeting==='daily';
+
 const MOD={
   id:'meeting',group:'서류',label:'회의록 · 현장 서명',icon:'i-sign',
   title:'회의록',sub:'태블릿 작성 · 참석 업체 현장 서명 · PC로 암호화 전달 · 양식 PDF 저장',
   badge:()=>Object.values(M.list).filter(r=>r.unread).length||null,
-  actions(){const r=curRec();return[
+  actions(){if(dnTab())return[];const r=curRec();return[
     h('button',{onclick:()=>{newRec();openTab('edit');}},icon('i-plus'),'새 회의록'),
     r?h('button',{onclick:()=>saveNow(r),title:'지금 저장하고 끝 시간을 지금으로 적습니다 (고칠 때마다 자동 저장도 됩니다)'},icon('i-save'),'저장'):null,
     r?h('button',{onclick:()=>savePdf(r)},icon('i-pdf'),'PDF 저장'):null,
@@ -468,6 +527,7 @@ const MOD={
       p.append(card,issueCard(r),peopleCard(r));
       const del=h('button',{class:'danger'},'이 회의록 삭제');armed(del,'이 회의록 삭제','한 번 더 누르면 삭제합니다',()=>delRec(r));
       p.append(h('div',{class:'fa'},del));}},
+    {id:'daily',label:'일일안전',render(p){dnRender(p);}},
     {id:'sign',label:'현장 서명',render(p){const r=curRec();if(!r){needRec(p,'서명 받을 회의록 없음');return;}
       orgList();
       const list=h('div',{class:'signlist'});
@@ -487,7 +547,7 @@ const MOD={
         h('button',{class:'primary block bigbtn',disabled:r.people.length>=MAXP,onclick:()=>signDialog(r,null)},r.people.length>=MAXP?`참가자 칸이 가득 찼어요 (${MAXP}명)`:'＋ 참석자 추가하고 서명'),
         h('button',{class:'block bigbtn',onclick:()=>sendRec(r)},M.link?'서명 끝 · PC로 보내기':'서명 끝 · PC로 보내기 (먼저 PC 연결)')));}},
     {id:'link',label:'PC 연결',render(p){linkPane(p);}}],
-  preview(box){const r=curRec();const pages=layout(r||blank());
+  preview(box){if(dnTab()){if(pvRO)pvRO.disconnect();pvApply=null;box.append(dnSheet(dnCur()));return;}const r=curRec();const pages=layout(r||blank());
     const scale=h('div',{class:'mtpv-scale'});
     pages.forEach(()=>scale.append(h('div',{class:'paper-wrap'},h('div',{class:'paper mtpaper'},h('canvas',{class:'mtpage',width:1588,height:Math.round(1588*PAGE.h/PAGE.w)})))));
     const sizer=h('div',{class:'mtpv-sizer'},scale);
