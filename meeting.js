@@ -184,7 +184,7 @@ async function savePdf(r,openIt){
   catch(e){console.error(e);setStatus('PDF를 만들지 못했습니다: '+(e.message||e.name));}}
 
 /* ---------------- 미리보기 ---------------- */
-let pvTimer=null,pvZoom=1;
+let pvTimer=null,pvZoom=1,pvRO=null,fcT=0;
 function schedulePreview(){clearTimeout(pvTimer);pvTimer=setTimeout(drawPreview,250);}
 async function drawPreview(){
   const cvs=[...document.querySelectorAll('#preview canvas.mtpage')];if(!cvs.length)return;
@@ -194,6 +194,21 @@ async function drawPreview(){
   const imgs=await sigImgs(r);
   cvs.forEach((c,i)=>{const ctx=c.getContext('2d');ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);
     ctx.drawImage(bgs[pages[i].tpl],0,0,c.width,c.height);paintPage(ctx,pages[i],r,imgs,c.width/PAGE.w,i,pages.length);});}
+/* 작성 중인 본문 줄로 미리보기를 자동 이동(현재 줌 유지) */
+function followCaret(){try{
+  const ta=document.getElementById('mtBody'),view=document.querySelector('.mtpv-view');if(!ta||!view)return;
+  const cvs=[...view.querySelectorAll('canvas.mtpage')];if(!cvs.length)return;
+  const caret=ta.selectionStart==null?ta.value.length:ta.selectionStart;
+  const line=Math.max(0,wrapLines(ta.value.slice(0,caret)).length-1);
+  const n0=G.body[0].n,n1=G.body[1].n;let page,ly;
+  if(line<n0){const b=G.body[0];page=0;ly=b.top+(b.bottom-b.top)/b.n*(line+0.5);}
+  else{const b=G.body[1];page=1+Math.floor((line-n0)/n1);ly=b.top+(b.bottom-b.top)/b.n*(((line-n0)%n1)+0.5);}
+  const cv=cvs[Math.min(page,cvs.length-1)],vr=view.getBoundingClientRect(),cr=cv.getBoundingClientRect();
+  const y=(cr.top-vr.top)+view.scrollTop+(ly/PAGE.h)*cr.height;
+  const x=(cr.left-vr.left)+view.scrollLeft+(G.bodyX[0]/PAGE.w)*cr.width;
+  view.scrollTo({top:Math.max(0,y-view.clientHeight*0.4),left:Math.max(0,x-view.clientWidth*0.15),behavior:'smooth'});
+}catch(_){}}
+const followSoon=()=>{clearTimeout(fcT);fcT=setTimeout(followCaret,180);};
 
 /* ---------------- 서명 받기 (전체 화면 서명 칸) ---------------- */
 function trimSig(cv){const w=cv.width,hh=cv.height,d=cv.getContext('2d').getImageData(0,0,w,hh).data;let x0=w,y0=hh,x1=-1,y1=-1;
@@ -445,7 +460,8 @@ const MOD={
         h('label',{class:'f'},'장소',inp('mtPlace','place',{maxLength:120,placeholder:DEFAULT_PLACE})),
         h('label',{class:'f'},'제목',inp('mtTitle','title',{maxLength:160,placeholder:'예: 기계설비 주간 공정회의'})),
         h('label',{class:'f'},'회의 내용',h('textarea',{id:'mtBody',value:r.body,disabled:lock,rows:14,maxLength:30000,placeholder:'1. 협의 사항\n 가. ...\n2. 조치 사항\n ...',
-          oninput:e=>{r.body=e.target.value;touch(r);const c=$('mtLines');if(c)c.textContent=lineInfo(r);clearTimeout(issT);issT=setTimeout(()=>{const ic=$('mtIss');if(ic)ic.replaceWith(issueCard(r));},500);}})),
+          onfocus:followSoon,onclick:followSoon,onkeyup:followSoon,
+          oninput:e=>{r.body=e.target.value;touch(r);const c=$('mtLines');if(c)c.textContent=lineInfo(r);followSoon();clearTimeout(issT);issT=setTimeout(()=>{const ic=$('mtIss');if(ic)ic.replaceWith(issueCard(r));},500);}})),
         h('div',{class:'fa',style:'justify-content:space-between;align-items:center'},h('span',{class:'savestate',id:'mtSave',text:r._path?'자동 저장됨':''}),h('span',{id:'mtLines',style:'font-size:12px;color:var(--muted)',text:lineInfo(r)})));
       p.append(card,issueCard(r),peopleCard(r));
       const del=h('button',{class:'danger'},'이 회의록 삭제');armed(del,'이 회의록 삭제','한 번 더 누르면 삭제합니다',()=>delRec(r));
@@ -472,9 +488,12 @@ const MOD={
   preview(box){const r=curRec();const pages=layout(r||blank());
     const scale=h('div',{class:'mtpv-scale'});
     pages.forEach(()=>scale.append(h('div',{class:'paper-wrap'},h('div',{class:'paper mtpaper'},h('canvas',{class:'mtpage',width:1588,height:Math.round(1588*PAGE.h/PAGE.w)})))));
-    const view=h('div',{class:'mtpv-view'},scale);
+    const sizer=h('div',{class:'mtpv-sizer'},scale);
+    const view=h('div',{class:'mtpv-view'},sizer);
     const zl=h('span',{class:'pvz'});
-    const apply=()=>{scale.style.transform='scale('+pvZoom+')';zl.textContent=Math.round(pvZoom*100)+'%';};
+    /* 확대는 transform 으로 하되, 스크롤 영역을 그만큼 예약(sizer)해 좌우·상하 전부 스크롤되게 함 */
+    const apply=()=>{const vw=view.clientWidth||1;scale.style.width=vw+'px';scale.style.transform='scale('+pvZoom+')';
+      sizer.style.width=(vw*pvZoom)+'px';sizer.style.height=(scale.offsetHeight*pvZoom)+'px';zl.textContent=Math.round(pvZoom*100)+'%';};
     const zoom=d=>{pvZoom=Math.min(2.5,Math.max(0.5,Math.round((pvZoom+d)*20)/20));apply();};
     box.append(h('div',{class:'pv-head'},h('div',{class:'l'},h('b',null,'미리보기'),r?` · 양식 그대로 PDF로 저장됩니다 · ${pages.length}쪽`:' · 빈 양식'),
       h('div',{class:'tools'},
@@ -483,14 +502,15 @@ const MOD={
         h('button',{class:'ghost',type:'button',onclick:()=>{pvZoom=1;apply();view.scrollTo({top:0,left:0});}},'맞춤'),
         r?h('button',{type:'button',onclick:()=>savePdf(r,true)},'PDF로 열기'):null)),
       h('div',{id:'mtPvMsg',class:'p-note'}),view);
-    apply();
-    /* 마우스·펜으로 끌어 위아래(좌우) 이동 — 손가락은 기본 스크롤 사용 */
+    if(pvRO)pvRO.disconnect();pvRO=new ResizeObserver(()=>apply());pvRO.observe(view);
+    apply();setTimeout(apply,0);setTimeout(apply,120);
+    /* 마우스·펜으로 끌어 위아래·좌우 이동 — 손가락은 기본 스크롤 사용 */
     let drag=null;
     view.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'||e.target.closest('button'))return;drag={x:e.clientX,y:e.clientY,l:view.scrollLeft,t:view.scrollTop};try{view.setPointerCapture(e.pointerId);}catch(_){}view.classList.add('grab');});
     view.addEventListener('pointermove',e=>{if(!drag)return;view.scrollLeft=drag.l-(e.clientX-drag.x);view.scrollTop=drag.t-(e.clientY-drag.y);});
     const endDrag=()=>{drag=null;view.classList.remove('grab');};
     view.addEventListener('pointerup',endDrag);view.addEventListener('pointercancel',endDrag);
-    drawPreview();}
+    drawPreview().then(()=>{apply();});}
 };
 function lineInfo(r){const n=wrapLines(r.body).length,n0=G.body[0].n,n1=G.body[1].n;return `양식 ${n}줄`+(n>n0?` · ${1+Math.ceil((n-n0)/n1)}쪽`:' · 1쪽');}
 /* 회의 내용 줄을 체크하면 이슈 · 미해결 사항으로 등록 → 홈 [미해결 이슈] · 달력 마감일에 표시 */
