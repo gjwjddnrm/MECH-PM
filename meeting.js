@@ -492,18 +492,10 @@ const MOD={
     pages.forEach(()=>scale.append(h('div',{class:'paper-wrap'},h('div',{class:'paper mtpaper'},h('canvas',{class:'mtpage',width:1588,height:Math.round(1588*PAGE.h/PAGE.w)})))));
     const sizer=h('div',{class:'mtpv-sizer'},scale);
     const view=h('div',{class:'mtpv-view'},sizer);
-    const zl=h('span',{class:'pvz'});
     /* 확대는 transform 으로 하되, 스크롤 영역을 그만큼 예약(sizer)해 좌우·상하 전부 스크롤되게 함 */
     const apply=()=>{const vw=view.clientWidth||1,pw=Math.min(vw,794);scale.style.width=pw+'px';scale.style.transform='scale('+pvZoom+')';
-      sizer.style.width=(pw*pvZoom)+'px';sizer.style.height=(scale.offsetHeight*pvZoom)+'px';zl.textContent=Math.round(pvZoom*100)+'%';};
-    const zoom=d=>{pvUser=true;pvZoom=Math.min(2.5,Math.max(0.5,Math.round((pvZoom+d)*20)/20));apply();};
-    box.append(h('div',{class:'pv-head'},h('div',{class:'l'},h('b',null,'미리보기'),r?` · 양식 그대로 PDF로 저장됩니다 · ${pages.length}쪽`:' · 빈 양식'),
-      h('div',{class:'tools'},
-        h('button',{class:'zbtn',type:'button','aria-label':'축소',onclick:()=>zoom(-0.1)},'−'),zl,
-        h('button',{class:'zbtn',type:'button','aria-label':'확대',onclick:()=>zoom(0.1)},'＋'),
-        h('button',{class:'ghost',type:'button',onclick:()=>{pvUser=false;pvZoom=1;apply();view.scrollTo({top:0,left:0});}},'맞춤'),
-        r?h('button',{type:'button',onclick:()=>savePdf(r,true)},'PDF로 열기'):null)),
-      h('div',{id:'mtPvMsg',class:'p-note'}),view);
+      sizer.style.width=(pw*pvZoom)+'px';sizer.style.height=(scale.offsetHeight*pvZoom)+'px';};
+    box.append(h('div',{id:'mtPvMsg',class:'p-note'}),view);
     pvApply=apply;
     if(pvRO)pvRO.disconnect();pvRO=new ResizeObserver(()=>apply());pvRO.observe(view);
     apply();setTimeout(apply,0);setTimeout(apply,120);
@@ -513,10 +505,10 @@ const MOD={
       if(pts.size===1){pan={x:e.clientX,y:e.clientY,l:view.scrollLeft,t:view.scrollTop};view.classList.add('grab');}
       else if(pts.size===2){pan=null;const q=[...pts.values()];vr0=view.getBoundingClientRect();pinch={d0:dist(q[0],q[1]),z0:pvZoom};}});
     view.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
-      if(pinch&&pts.size>=2){const q=[...pts.values()],d=dist(q[0],q[1]);if(pinch.d0>0){pvUser=true;
+      if(pinch&&pts.size>=2){const q=[...pts.values()],d=dist(q[0],q[1]);if(pinch.d0>0){
         const lx=(q[0].x+q[1].x)/2-vr0.left,ly=(q[0].y+q[1].y)/2-vr0.top;
         const fx=(view.scrollLeft+lx)/Math.max(1,view.scrollWidth),fy=(view.scrollTop+ly)/Math.max(1,view.scrollHeight);
-        pvZoom=Math.min(2.5,Math.max(0.5,Math.round(pinch.z0*d/pinch.d0*20)/20));apply();
+        pvZoom=Math.min(2.5,Math.max(0.5,Math.round(pinch.z0*d/pinch.d0*20)/20));pvUser=pvZoom>1.15;apply();
         view.scrollLeft=fx*view.scrollWidth-lx;view.scrollTop=fy*view.scrollHeight-ly;}e.preventDefault();return;}
       if(pan){view.scrollLeft=pan.l-(e.clientX-pan.x);view.scrollTop=pan.t-(e.clientY-pan.y);e.preventDefault();}});
     const up=e=>{pts.delete(e.pointerId);if(pts.size<2)pinch=null;
