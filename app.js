@@ -13,6 +13,8 @@ const isDate=s=>/^\d{4}-\d{2}-\d{2}$/.test(s||'');
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const DOW='일월화수목금토';
 function h(tag,attrs,...kids){const e=document.createElement(tag);
+  /* 브라우저가 입력한 내용을 따로 저장·추천하지 않게 기본 '자동완성 끔' (비밀번호 칸은 각자 지정) */
+  if(tag==='input'||tag==='textarea')e.setAttribute('autocomplete','off');
   if(attrs)for(const [k,v] of Object.entries(attrs)){if(v==null||v===false)continue;
     if(k==='class')e.className=v;else if(k==='text')e.textContent=v;else if(k.startsWith('on'))e[k]=v;else if(k==='style')e.style.cssText=v;else if(k in e&&k!=='list')e[k]=v;else e.setAttribute(k,v===true?'':v);}
   for(const c of kids.flat()){if(c==null||c===false)continue;e.append(c instanceof Node?c:document.createTextNode(String(c)));}return e;}
