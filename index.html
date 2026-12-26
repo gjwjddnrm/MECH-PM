@@ -267,11 +267,11 @@ form.dlg{display:grid;gap:12px;padding:18px}
 form.dlg h3{margin:0;font-size:17px}
 .fa{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 
-/* 좁은 폭에서 본문(작업|미리보기)을 1단으로. 단, 태블릿 가로는 PC처럼 좌우 2단 유지 → 세로(또는 마우스 데스크톱)에서만 접음 */
-@media (max-width:1100px) and (pointer:fine),(max-width:1100px) and (pointer:coarse) and (orientation:portrait){.body{grid-template-columns:minmax(0,1fr)}.work{border-right:0;border-bottom:1px solid var(--line)}}
-/* 태블릿 세로(portrait)에서만 왼쪽 메뉴를 아이콘 줄로 접음. 가로(landscape)로 돌리면 PC와 같은 화면.
-   (좁은 데스크톱 창은 마우스=fine 조건으로 종전처럼 접음) */
-@media (min-width:761px) and (max-width:1279px) and (pointer:fine),(min-width:761px) and (max-width:1440px) and (pointer:coarse) and (orientation:portrait){
+/* 본문(작업|미리보기) 1단 접기: 좁은 데스크톱 창(마우스 ≤1279) · 태블릿 세로 · 좁은 가로(폰 가로 <950). 태블릿 가로(≥950)는 2단 유지 */
+@media (max-width:1279px) and (pointer:fine),(pointer:coarse) and (orientation:portrait),(pointer:coarse) and (orientation:landscape) and (max-width:949px){.body{grid-template-columns:minmax(0,1fr)}.work{border-right:0;border-bottom:1px solid var(--line)}}
+/* 왼쪽 메뉴를 아이콘 줄로 최소화: 좁은 데스크톱(마우스 761–1279) · 태블릿/폰 가로·세로 모두(터치 761–1440).
+   → 가로에서도 사이드바는 최소화해 작성칸·미리보기 공간을 넓게 확보 */
+@media (min-width:761px) and (max-width:1279px) and (pointer:fine),(min-width:761px) and (max-width:1440px) and (pointer:coarse){
   .app{grid-template-columns:88px minmax(0,1fr)}
   .sb{padding:12px 6px;gap:10px}
   .brand{justify-content:center;padding:4px 0 12px}.brand>div:last-child{display:none}
@@ -283,9 +283,12 @@ form.dlg h3{margin:0;font-size:17px}
   nav.menu a.soon small{display:none}
   .sb-foot{padding:10px 0 0;gap:6px}.sb-foot>div:first-child,.sb-foot .folder span{display:none}.sb-foot .folder{justify-content:center}
   .sb-foot .row2{display:grid;grid-template-columns:1fr;gap:6px}.sb-foot button{font-size:11px;padding:7px 2px;white-space:nowrap}
-  .body{grid-template-columns:minmax(0,1fr)}.work{border-right:0;border-bottom:1px solid var(--line)}
   .preview{padding:16px}
   input,select,textarea,button{min-height:40px}
+}
+/* 태블릿 가로: 작성칸은 알맞게, 미리보기(회의록 A4 등)를 넓게 — 사이드바 최소화와 함께 공간 극대화 */
+@media (min-width:950px) and (max-width:1440px) and (pointer:coarse) and (orientation:landscape){
+  .body{grid-template-columns:minmax(300px,380px) minmax(0,1fr)}
 }
 @media (max-width:760px){
   .app{grid-template-columns:minmax(0,1fr)}
