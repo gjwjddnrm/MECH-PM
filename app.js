@@ -1518,7 +1518,9 @@ function issueCos(){const s=new Set(S.issues.map(issCo));const known=companyName
 /* ---------- 0. 홈 (현장 한눈에 보기 + 바로가기) ---------- */
 const LINK_ICONS=[['i-link','링크'],['i-chat','AI·챗'],['i-spark','AI·반짝'],['i-star8','AI·별'],['i-fire','소방'],['i-pdf','PDF'],['i-doc','문서'],['i-sheet','표'],['i-people','사람'],['i-chart','차트'],['i-pipe','설비']];
 const LINK_COLORS=['#0b1f86','#c8372d','#f2592a','#1f8a5b','#2f6fb5','#7a3fb0','#b87300','#3b4150'];
-const DEFAULT_LINKS=[{id:'woomi',name:'소방안전관리도 WOOMI',url:'https://gjwjddnrm.github.io/Woomi-EM/',icon:'i-fire',color:'#c8372d'},{id:'pdfedit',name:'PDF 편집기',url:'https://gjwjddnrm.github.io/PDF-Markup/',icon:'i-pdf',color:'#f2592a'},{id:'lynngpt',name:'LynnGPT',url:'https://lynngpt.ilovewm.co.kr/home',icon:'i-chat',color:'#3b5bdb'},{id:'gemini',name:'제미나이',url:'https://gemini.google.com',icon:'i-spark',color:'#1a73e8'},{id:'claude',name:'클로드',url:'https://claude.ai',icon:'i-star8',color:'#d97757'}];
+const DEFAULT_LINKS=[{id:'lynngpt',name:'LynnGPT',url:'https://lynngpt.ilovewm.co.kr/home',icon:'i-chat',color:'#3b5bdb'},{id:'gemini',name:'제미나이',url:'https://gemini.google.com',icon:'i-spark',color:'#1a73e8'},{id:'claude',name:'클로드',url:'https://claude.ai',icon:'i-star8',color:'#d97757'}];
+/* 홈 상단 바: 자매 플랫폼 바로가기 (소방안전관리·현장점검·PDF편집기) — 아래 바로가기 타일과 겹치지 않게 여기에 고정 */
+const HOME_APPS=[{name:'소방안전관리',url:'https://gjwjddnrm.github.io/Woomi-EM/',icon:'i-fire'},{name:'현장점검',url:'https://gjwjddnrm.github.io/site-inspect/',icon:'i-doc'},{name:'PDF 편집기',url:'https://gjwjddnrm.github.io/PDF-Markup/',icon:'i-pdf'}];
 /* PDF 편집기는 별도 플랫폼(PDF-Markup)으로 옮김. 예전에 저장된 주소(빈 칸 · …/pdf-editor/)도 새 주소로 연결 */
 const PDF_EDITOR_URL='https://gjwjddnrm.github.io/PDF-Markup/';
 const OLD_PDF_EDITOR=/\/pdf-editor\/?(index\.html)?$/i;
@@ -1739,7 +1741,7 @@ function tile(ic,label,color,onclick,extra){return h('button',{class:'tile',oncl
 MODULES.push({
   id:'home',group:'홈',label:'홈',icon:'i-home',page:true,
   title:'홈',sub:'현장 한눈에 보기 · 바로가기',
-  actions(){return[h('button',{onclick:()=>editLink(null)},icon('i-plus'),'바로가기 추가')];},
+  actions(){return HOME_APPS.map(a=>h('button',{title:a.url,onclick:()=>openLink(a)},icon(a.icon),a.name));},
   tabs:[{id:'x',label:'',render(){}}],preview(){},
   render(box){
     const st=homeStats(),dd=dday(),{act,pln}=overall();
