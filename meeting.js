@@ -207,8 +207,8 @@ function followCaret(){try{
   else{const b=G.body[1];page=1+Math.floor((line-n0)/n1);ly=b.top+(b.bottom-b.top)/b.n*(((line-n0)%n1)+0.5);}
   const cv=cvs[Math.min(page,cvs.length-1)],vr=view.getBoundingClientRect(),cr=cv.getBoundingClientRect();
   const y=(cr.top-vr.top)+view.scrollTop+(ly/PAGE.h)*cr.height;
-  const x=(cr.left-vr.left)+view.scrollLeft+((G.bodyX[0]+G.bodyX[1])/2/PAGE.w)*cr.width;
-  view.scrollTo({top:Math.max(0,y-view.clientHeight*0.45),left:Math.max(0,x-view.clientWidth/2),behavior:'smooth'});
+  const x=(cr.left-vr.left)+view.scrollLeft+(G.bodyX[0]/PAGE.w)*cr.width;
+  view.scrollTo({top:Math.max(0,y-view.clientHeight*0.4),left:Math.max(0,x-view.clientWidth*0.06),behavior:'smooth'});
 }catch(_){}}
 const followSoon=()=>{clearTimeout(fcT);fcT=setTimeout(followCaret,180);};
 
@@ -494,8 +494,8 @@ const MOD={
     const view=h('div',{class:'mtpv-view'},sizer);
     const zl=h('span',{class:'pvz'});
     /* 확대는 transform 으로 하되, 스크롤 영역을 그만큼 예약(sizer)해 좌우·상하 전부 스크롤되게 함 */
-    const apply=()=>{const vw=view.clientWidth||1;scale.style.width=vw+'px';scale.style.transform='scale('+pvZoom+')';
-      sizer.style.width=(vw*pvZoom)+'px';sizer.style.height=(scale.offsetHeight*pvZoom)+'px';zl.textContent=Math.round(pvZoom*100)+'%';};
+    const apply=()=>{const vw=view.clientWidth||1,pw=Math.min(vw,794);scale.style.width=pw+'px';scale.style.transform='scale('+pvZoom+')';
+      sizer.style.width=(pw*pvZoom)+'px';sizer.style.height=(scale.offsetHeight*pvZoom)+'px';zl.textContent=Math.round(pvZoom*100)+'%';};
     const zoom=d=>{pvUser=true;pvZoom=Math.min(2.5,Math.max(0.5,Math.round((pvZoom+d)*20)/20));apply();};
     box.append(h('div',{class:'pv-head'},h('div',{class:'l'},h('b',null,'미리보기'),r?` · 양식 그대로 PDF로 저장됩니다 · ${pages.length}쪽`:' · 빈 양식'),
       h('div',{class:'tools'},
